@@ -61,7 +61,8 @@ export async function reconcileVaultAi(root: string): Promise<VaultAiStatus> {
   try {
     // The selected vault is external runtime data; do not trace it into builds.
     const folder = path.join(/* turbopackIgnore: true */ root, rel);
-    await mkdir(folder).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
+    // recursive: 首次运行时 vault 根目录本身可能还不存在。
+    await mkdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
     const directory = await lstat(folder);
     if (directory.isSymbolicLink() || !directory.isDirectory()) throw new Error("expected a real directory, not a symlink");
     for (const [name, content] of Object.entries(vaultAiFiles)) {
