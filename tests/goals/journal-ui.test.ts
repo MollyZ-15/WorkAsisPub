@@ -48,14 +48,14 @@ it("navigates four-entry offsets in the selected global date range and disables 
 
 it("shows source quantities only in trends while retaining manual notes", () => {
   extra.progress.records = [{ id: "legacy", date: "2026-09-13", kind: "legacy-day", value: 55, note: "old evidence", blockedReason: "来源锁定", editable: false }];
-  extra.sourceRecords = [{ source: "fire", start: 0, date: "2026-09-17", text: "Public contribution: 12 yuan", excerpt: "Public contribution: 12 yuan", targets: ["goal"], measurements: [], editable: false, automatic: { recordId: "fire-public-september", kind: "fire", label: "FIRE", value: 12, unit: "元", href: "/settings" } }];
+  extra.sourceRecords = [{ source: "bbdc", start: 0, date: "2026-09-17", text: "Synced words: 12", excerpt: "Synced words: 12", targets: ["goal"], measurements: [], editable: false, automatic: { recordId: "bbdc-september", kind: "bbdc", label: "BBDC", value: 12, unit: "元", href: "/settings" } }];
   const html = renderToStaticMarkup(React.createElement(GoalJournal, { goalRel: "goal", metricSource: "quantity:q_saving01" }));
   expect(html).not.toContain("进度与旧记录（保留原账本）");
   expect(html).not.toContain("old evidence");
   expect(html).not.toContain("55 元");
   expect(html).not.toContain('aria-label="记录类型"');
   expect(html).not.toContain("进度与随记");
-  expect(html).not.toContain("Public contribution: 12 yuan");
+  expect(html).not.toContain("Synced words: 12");
   expect(html).toContain("handwritten context");
   expect(html).toContain("12 元");
   expect(html.match(/<article/g)).toHaveLength(1);

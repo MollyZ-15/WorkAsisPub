@@ -28,7 +28,7 @@ function requestDomain(url: string): Domain | Response {
 
 /**
  * work 域目标的能力白名单(work-life-parity D5):进度只认任务完成度(plans)
- * 与手动百分比(manual),或无指标;不支持习惯/数量/图书馆/FIRE 来源与贡献来源。
+ * 与手动百分比(manual),或无指标;不支持习惯/数量/图书馆来源与贡献来源。
  */
 function workGoalInputError(input: GoalInput): string | null {
   if (input.quantity) return "工作域不支持数量型行动";

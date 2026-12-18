@@ -43,7 +43,7 @@ it.each(["legacy", "manual", "ai"])("allows %s values with only manual source le
   expect(data.quantities).toEqual({ [q.id]: 30, other: 7 });
 });
 
-it.each(["bbdc", "fire", "unknown", "sync-mode", "legacy-bbdc", "habit-source"])("locks %s values but permits idempotent notes without fact side effects", async source => {
+it.each(["bbdc", "unknown", "sync-mode", "legacy-bbdc", "habit-source"])("locks %s values but permits idempotent notes without fact side effects", async source => {
   const [q] = await readQuantityDefs(store);
   const h = await upsertHabitDef(store, { name: "Save", quantity: q.id });
   const date = dayjs().format("YYYY-MM-DD");
@@ -144,7 +144,7 @@ it("rejects foreign records, duplicate IDs, inactive facts and source locks", as
   await expect(writeQuantityProgress(store, input)).rejects.toThrow(/managed/i);
   await upsertQuantityDef(store, { ...q, mode: "manual" });
   const raw = await store.readFile(dailyRel(first.date));
-  for (const patch of [ { source: "fire" }, { effective: false } ]) {
+  for (const patch of [ { source: "bbdc" }, { effective: false } ]) {
     await store.updateText(dailyRel(first.date), () => {
       const { data, body } = parseFrontmatter(raw);
       Object.assign((data.quantity_records as Record<string, unknown>[])[0], patch);

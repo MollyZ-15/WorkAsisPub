@@ -42,7 +42,7 @@ describe("buildMetric", () => {
 
   it("existing 保留原 metric", () => {
     expect(buildMetric({
-      ...base, kind: "existing", existingMetric: { source: "fire:新增投入", target: 100 },
-    })).toEqual({ metric: { source: "fire:新增投入", target: 100 } });
+      ...base, kind: "existing", existingMetric: { source: "external:custom", target: 100 },
+    })).toEqual({ metric: { source: "external:custom", target: 100 } });
   });
 });

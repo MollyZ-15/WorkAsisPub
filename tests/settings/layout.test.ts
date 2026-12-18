@@ -12,7 +12,7 @@ vi.mock("@/lib/hooks/useIntegrations", () => ({
   useIntegrations: () => ({
     isLoading: false,
     mutate: async () => {},
-    cards: ["weread", "xunji", "fire", "bbdc", "calendar"].map(source => ({
+    cards: ["weread", "xunji", "bbdc", "calendar"].map(source => ({
       source, name: source === "weread" ? "微信读书" : source,
       configured: false, state: "unconfigured", message: "", lastSyncAt: null, hints: {},
     })),

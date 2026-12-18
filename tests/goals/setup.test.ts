@@ -125,7 +125,7 @@ it("refuses damaged definitions and unavailable inline-create contract", async (
 });
 
 it("preserves unsupported source and body on unrelated setup edits; body edits are checked", async () => {
-  const original = { ...input, metric: { source: "fire:custom", target: 10000 } };
+  const original = { ...input, metric: { source: "external:custom", target: 10000 } };
   const rel = await upsertGoal(store, original);
   await store.updateFrontmatter(rel, data => { data.metric = { ...original.metric, account: "keep" }; });
   await updateGoalBody(store, rel, "Motivation\n", "# Read\n\n");

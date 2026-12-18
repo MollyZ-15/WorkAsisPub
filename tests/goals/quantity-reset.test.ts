@@ -16,7 +16,7 @@ import * as history from "@/lib/quantities/history";
 let dir: string;
 afterEach(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
 
-it.each(["15", "month-end"])("excludes old ledger identities, not new FIRE facts on the same month (%s)", async day => {
+it.each(["15", "month-end"])("excludes old ledger identities, not new synced facts on the same month (%s)", async day => {
   dir = await mkdtemp(path.join(tmpdir(), "quantity-reset-"));
   const store = new VaultStore(dir);
   const rel = await createGoal(store, { title: "Words", year: dayjs().year(), status: "active", metric: { source: "quantity:new", target: 48 }, quantity: { unit: "个" } });

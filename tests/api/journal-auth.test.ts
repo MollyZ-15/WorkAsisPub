@@ -14,7 +14,7 @@ it.each(["GET", "POST"])("protects global and goal journal %s requests at the se
 });
 it.each(["GET", "POST"])("protects integration progress %s requests", method => {
   const invoke = proxy as unknown as (request: { auth: unknown; method: string; nextUrl: URL }) => Response | undefined;
-  for (const route of ["/api/library/progress", "/api/quantities/sync?source=fire&pool=personal", "/api/quantities/sync?source=fire&pool=public"]) {
+  for (const route of ["/api/library/progress", "/api/quantities/sync?source=bbdc"]) {
     expect(invoke({ auth: null, method, nextUrl: new URL(`http://test${route}`) })?.headers.get("location")).toBe("http://test/login");
   }
 });

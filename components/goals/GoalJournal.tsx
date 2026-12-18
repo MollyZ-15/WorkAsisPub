@@ -238,10 +238,10 @@ export default function GoalJournal({ goalRel = "", metricSource, allHref, fullH
   const panelClass = "min-w-0 scroll-mt-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3";
   const current = editing ?? viewing;
   if (taskbook) return <div className="min-w-0 space-y-3">
-    {/* 趋势图只在目标页出现:全局日/周/月视图范围太短,FIRE 月度序列永远只有一个点,趋势名不副实。 */}
+    {/* 趋势图只在目标页出现:全局日/周/月视图范围太短,月度序列永远只有一个点,趋势名不副实。 */}
     {!!goalRel && !!trends.length && <section aria-label="数值趋势" className={panelClass}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">数值趋势</h3><label className="text-xs">指标 <select aria-label="指标" className={`${inputClass} max-w-full`} value={selectedSeries < trends.length ? selectedSeries : 0} onChange={event => setSelectedSeries(Number(event.target.value))}>{trends.map((series, index) => <option key={index} value={index}>{series.name} · {series.unit}</option>)}</select></label></div>
-      <p className="mt-1 text-xs text-[var(--muted-foreground)]">来源数量按日汇总，FIRE 按月汇总；手动测量独立展示 · 点选数值查看详情</p>
+      <p className="mt-1 text-xs text-[var(--muted-foreground)]">来源数量按日汇总；手动测量独立展示 · 点选数值查看详情</p>
       <TrendChart series={trends[selectedSeries] ?? trends[0]} presentation="taskbook" />
     </section>}
     {(shown.length > 0 || !data || error || message || page > 0) && <section ref={section} aria-label="我的碎碎念" id={fullHistory ? "journal" : undefined} className={panelClass}>{content}</section>}

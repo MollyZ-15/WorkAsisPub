@@ -303,7 +303,7 @@ export default function PlanDialog({
           )}
           {quantity && <label className="grid gap-1.5">数量归属日期（历史补录时填写）
             <input aria-label="数量归属日期" type="date" required={!!plan.quantityDate} max={dayjs().format("YYYY-MM-DD")} value={quantityDate} onChange={e => setQuantityDate(e.target.value)} className={input} />
-            <span className="text-[var(--muted-foreground)]">留空按完成日期计入。历史金额可一次填写，无需按月拆分；保存后勾选完成才计入进度。FIRE 同步目标仅允许目标周期内、接管开始日前的历史数量，排期日期不作为数量归属日期。</span>
+            <span className="text-[var(--muted-foreground)]">留空按完成日期计入。历史金额可一次填写，无需按月拆分；保存后勾选完成才计入进度。同步目标仅允许目标周期内、接管开始日前的历史数量，排期日期不作为数量归属日期。</span>
           </label>}
           <label className="grid gap-1.5">备注（可选）
             <textarea ref={notesInput} rows={1} value={draft.notes} onChange={e => setDraft({ ...draft, notes: e.target.value })} placeholder="记下过程、感受或下一步" className={`${input} resize-none overflow-hidden leading-normal`} />
