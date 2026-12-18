@@ -1,0 +1,203 @@
+<title>WorkAsis 目标页</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #0D9488; --teal-soft: #CCFBF1;
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --teal: #2DD4BF; --teal-soft: #13403A;
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --teal: #2DD4BF; --teal-soft: #13403A;
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1240px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .panels { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1000px) { .panels { grid-template-columns: 1fr; } }
+  .panel-label { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--violet-strong); text-transform: uppercase; margin-bottom: 10px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px; margin-bottom: 18px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .p-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .p-head .t { font-size: 19px; font-weight: 800; }
+  .p-head .t small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .btn { background: var(--violet); color: #fff; border: none; border-radius: 12px; font-size: 12.5px; font-weight: 600; padding: 7px 15px; cursor: pointer; }
+  .btn.ghost { background: var(--muted); color: var(--violet-strong); font-weight: 500; }
+  .btn.tiny { font-size: 11px; padding: 4px 11px; border-radius: 999px; }
+
+  .goal-cat { font-size: 12px; font-weight: 700; color: var(--muted-ink); margin: 14px 0 8px; }
+  .goal-cat:first-of-type { margin-top: 0; }
+
+  .gcard {
+    border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px;
+    display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13.5px;
+  }
+  .gchip { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .gchip .lucide { width: 17px; height: 17px; }
+  .gcard .g-body { flex: 1; min-width: 0; }
+  .gcard .g-name { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .gcard .g-name .stars { font-size: 10px; color: #FBBF24; letter-spacing: 1px; }
+  .gcard .g-name .reward { font-size: 10.5px; color: var(--muted-ink); background: var(--muted); border-radius: 999px; padding: 1px 8px; font-weight: 400; }
+  .gcard .g-prog { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+  .gcard .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+  .gcard .bar i { display: block; height: 100%; background: var(--violet); border-radius: 4px; }
+  .gcard .pct { font-size: 12px; color: var(--violet-strong); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .gcard .g-src { font-size: 10.5px; color: var(--muted-ink); margin-top: 3px; }
+  .gcard .g-acts { display: flex; flex-direction: column; gap: 5px; }
+
+  /* new goal form */
+  .form-row { margin-bottom: 14px; }
+  .form-row .fl { font-size: 11.5px; font-weight: 700; color: var(--muted-ink); margin-bottom: 6px; }
+  .form-row .fi { background: var(--muted); border-radius: 10px; padding: 8px 13px; font-size: 13px; color: var(--ink); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11.5px; border: 1px solid var(--line); color: var(--muted-ink); border-radius: 999px; padding: 4px 12px; background: var(--card); cursor: pointer; }
+  .chip.on { border-color: var(--violet); color: var(--violet-strong); background: var(--violet-soft); font-weight: 600; }
+
+  .icon-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 8px; }
+  .icon-cell {
+    aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center; color: var(--muted-ink); cursor: pointer;
+  }
+  .icon-cell.on { border-color: var(--violet); color: var(--violet-strong); background: var(--violet-soft); }
+  .icon-cell.rec { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+  .icon-search { display: flex; gap: 8px; align-items: center; }
+  .icon-search .fi { flex: 1; color: var(--muted-ink); }
+  .ai-rec { font-size: 11px; color: var(--teal); margin-top: 6px; }
+
+  .split-demo { background: var(--violet-faint); border-radius: 14px; padding: 13px 15px; font-size: 12.5px; }
+  .split-demo .sd-title { font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .split-demo .sd-row { display: flex; justify-content: space-between; padding: 3px 0; color: var(--ink); }
+  .split-demo .sd-row b { color: var(--violet-strong); font-variant-numeric: tabular-nums; }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 4px; }
+  .tip b { color: var(--ink); }
+</style>
+
+<div class="caption">
+  <b>目标页 mockup</b> —— 年度目标在这里<b>制定、编辑、分解</b>。左：目标列表（按分类分组，次数型显示自动摊派来源）。右：新建目标表单（含<b>图标选择器</b>：按名称自动推荐 + lucide 全库搜索）和分解预览。
+</div>
+
+<div class="panels">
+  <!-- 目标列表 -->
+  <section>
+    <div class="panel-label">目标列表</div>
+    <div class="card">
+      <div class="p-head">
+        <div class="t">2026 年度目标<small>整体完成度 58% · 进行中 9 · 已完成 3</small></div>
+        <button class="btn">＋ 新建目标</button>
+      </div>
+
+      <div class="goal-cat">自我提升</div>
+      <div class="gcard">
+        <span class="gchip" style="background:#FFE8D6;color:#EA7A3C"><i data-lucide="bike"></i></span>
+        <div class="g-body">
+          <div class="g-name">运动 120 次 <span class="stars">★★</span><span class="reward">健康的身体</span></div>
+          <div class="g-prog"><span class="bar"><i style="width:41%"></i></span><span class="pct">49/120</span></div>
+          <div class="g-src">次数型 · 关联习惯「运动」· 自动摊派 10 次/月（9月已完成 5/10）</div>
+        </div>
+        <div class="g-acts"><button class="btn ghost tiny">编辑</button><button class="btn tiny">分解</button></div>
+      </div>
+      <div class="gcard">
+        <span class="gchip" style="background:#FFE4EC;color:#E05B8A"><i data-lucide="palette"></i></span>
+        <div class="g-body">
+          <div class="g-name">绘画 10 次 <span class="stars">★★</span><span class="reward">1k 奖励金</span></div>
+          <div class="g-prog"><span class="bar"><i style="width:70%"></i></span><span class="pct">7/10</span></div>
+          <div class="g-src">次数型 · 关联习惯「画画」 · 打卡自动计入</div>
+        </div>
+        <div class="g-acts"><button class="btn ghost tiny">编辑</button><button class="btn tiny">分解</button></div>
+      </div>
+
+      <div class="goal-cat">快乐生活</div>
+      <div class="gcard">
+        <span class="gchip" style="background:#FFF3D1;color:#C08A1E"><i data-lucide="train-front"></i></span>
+        <div class="g-body">
+          <div class="g-name">旅行 2 次 <span class="stars">★</span><span class="reward">旅行的快乐</span></div>
+          <div class="g-prog"><span class="bar"><i style="width:50%"></i></span><span class="pct">1/2</span></div>
+          <div class="g-src">项目型 · 已拆出月计划「安排十一旅行」</div>
+        </div>
+        <div class="g-acts"><button class="btn ghost tiny">编辑</button><button class="btn tiny">分解</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 新建目标 + 分解 -->
+  <section>
+    <div class="panel-label">新建目标</div>
+    <div class="card">
+      <div class="form-row"><div class="fl">名称</div><div class="fi">学会摄影</div></div>
+      <div class="form-row"><div class="fl">分类</div>
+        <div class="chips"><span class="chip">攒钱大法</span><span class="chip on">自我提升</span><span class="chip">快乐生活</span><span class="chip">＋ 新分类</span></div>
+      </div>
+      <div class="form-row"><div class="fl">进度来源</div>
+        <div class="chips"><span class="chip">习惯打卡</span><span class="chip">图书馆</span><span class="chip">计划</span><span class="chip on">手动</span></div>
+      </div>
+      <div class="form-row"><div class="fl">图标 <span style="font-weight:400">（AI 已按名称推荐，也可搜索 lucide 全库）</span></div>
+        <div class="icon-search"><div class="fi"><i data-lucide="search"></i> 搜索图标：camera…</div></div>
+        <div class="ai-rec">✦ 按「摄影」自动推荐：</div>
+        <div class="icon-grid">
+          <span class="icon-cell rec"><i data-lucide="camera"></i></span>
+          <span class="icon-cell rec"><i data-lucide="aperture"></i></span>
+          <span class="icon-cell rec"><i data-lucide="focus"></i></span>
+          <span class="icon-cell"><i data-lucide="image"></i></span>
+          <span class="icon-cell"><i data-lucide="sun"></i></span>
+          <span class="icon-cell"><i data-lucide="mountain"></i></span>
+          <span class="icon-cell"><i data-lucide="film"></i></span>
+          <span class="icon-cell"><i data-lucide="palette"></i></span>
+        </div>
+      </div>
+      <div class="form-row"><div class="fl">奖励</div><div class="fi">微单 ×1</div></div>
+      <button class="btn" style="width:100%">创建目标</button>
+    </div>
+
+    <div class="panel-label">分解预览 · 运动120次</div>
+    <div class="card">
+      <div class="split-demo">
+        <div class="sd-title"><i data-lucide="sparkles"></i> 次数型 · 自动摊派</div>
+        <div class="sd-row"><span>全年目标</span><b>120 次</b></div>
+        <div class="sd-row"><span>每月配额（可调）</span><b>10 次/月</b></div>
+        <div class="sd-row"><span>计入方式</span><b>习惯「运动」打卡自动计入</b></div>
+        <div class="sd-row"><span>9月进度</span><b>5/10 · 节奏正常</b></div>
+      </div>
+      <div class="tip" style="margin-top:12px">项目型目标点「分解」→ 生成月计划条目（可让 AI 建议拆法），再逐级拆到周/日。<b>次数型不用拆</b>——打卡本身就是分解。</div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .icon-cell .lucide { width: 16px; height: 16px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

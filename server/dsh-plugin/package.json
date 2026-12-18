@@ -1,0 +1,26 @@
+{
+  "name": "@workasis/dsh-tools",
+  "version": "0.1.0",
+  "description": "WorkAsis domain tools for the dsh native runtime (callback to the Next.js application writer)",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ],
+      "platform": "web"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

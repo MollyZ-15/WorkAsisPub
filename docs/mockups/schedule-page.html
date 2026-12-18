@@ -1,0 +1,274 @@
+<title>WorkAsis 日程视图</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #0D9488; --teal-soft: #CCFBF1;
+    --amber: #B45309; --amber-soft: #FEF3C7;
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --teal: #2DD4BF; --teal-soft: #13403A;
+      --amber: #FBBF24; --amber-soft: #3D3218;
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --teal: #2DD4BF; --teal-soft: #13403A;
+    --amber: #FBBF24; --amber-soft: #3D3218;
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1240px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .wrap { max-width: 1240px; margin: 0 auto 32px; display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+  .wrap.full { grid-template-columns: 1fr; }
+  @media (max-width: 980px) { .wrap { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .p-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .p-head .t { font-size: 18px; font-weight: 800; }
+  .p-head .t small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .viewswitch { display: flex; gap: 4px; background: var(--muted); border-radius: 10px; padding: 3px; }
+  .viewswitch span { font-size: 12px; font-weight: 600; padding: 4px 13px; border-radius: 8px; color: var(--muted-ink); }
+  .viewswitch span.on { background: var(--card); color: var(--violet-strong); }
+
+  /* day list */
+  .sect { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted-ink); margin: 14px 0 4px; }
+  .sect:first-of-type { margin-top: 0; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13.5px; }
+  .item + .item { border-top: 1px dashed var(--line); }
+  .box { width: 17px; height: 17px; border-radius: 6px; border: 1.5px solid var(--line); flex: none; }
+  .box.yes { background: var(--violet); border-color: var(--violet); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .box.habitbox { border-color: var(--teal); }
+  .box.habitbox.yes { background: var(--teal); border-color: var(--teal); }
+  .item .title { font-weight: 600; flex: 1; }
+  .item.done .title { color: var(--muted-ink); text-decoration: line-through; font-weight: 400; }
+  .tag { font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 1px 8px; flex: none; }
+  .tag.h { color: var(--teal); background: var(--teal-soft); }
+  .tag.gray { color: var(--muted-ink); background: var(--muted); }
+  .tag.amber { color: var(--amber); background: var(--amber-soft); }
+  .evt { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; color: var(--muted-ink); }
+  .evt + .evt { border-top: 1px dashed var(--line); }
+  .evt .time { width: 88px; flex: none; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+  .evt .what { flex: 1; }
+  .evt .src { font-size: 10px; background: var(--muted); border-radius: 999px; padding: 1px 8px; }
+
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted-ink); margin-top: 12px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+
+  /* backlog */
+  .bl-item {
+    display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px;
+    font-size: 12.5px; cursor: grab; background: var(--card);
+  }
+  .bl-item .grip { color: var(--muted-ink); font-size: 11px; }
+  .bl-item .btitle { font-weight: 600; flex: 1; }
+  .bl-item.inbox-item { border-style: dashed; }
+  .quickadd { display: flex; gap: 8px; margin-bottom: 14px; }
+  .quickadd .field { flex: 1; background: var(--muted); border-radius: 999px; padding: 8px 14px; font-size: 12.5px; color: var(--muted-ink); }
+  .quickadd .btn { background: var(--violet); color: #fff; border: none; border-radius: 999px; font-size: 12px; font-weight: 600; padding: 0 16px; }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+  .tip b { color: var(--ink); }
+
+  /* week calendar */
+  .wgrid { display: grid; grid-template-columns: 44px repeat(7, 1fr); font-size: 10.5px; }
+  .whead { text-align: center; color: var(--muted-ink); padding-bottom: 6px; }
+  .whead.today { color: var(--violet-strong); font-weight: 700; }
+  .wtime { color: var(--muted-ink); padding-top: 2px; }
+  .wcell { border-left: 1px dashed var(--line); border-bottom: 1px dashed var(--line); min-height: 34px; }
+  .block { border-radius: 8px; padding: 4px 8px; font-size: 11px; line-height: 1.35; margin: 2px; }
+  .block .bt { font-weight: 700; }
+  .block .bs { font-size: 9.5px; opacity: 0.75; }
+  .block.apple { background: var(--muted); color: var(--muted-ink); border: 1px solid var(--line); }
+  .block.task { background: var(--violet-soft); color: var(--violet-strong); border: 1px solid var(--violet); cursor: grab; }
+  .block.habit { background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal); cursor: grab; }
+  .auto { font-size: 9px; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; opacity: 0.8; }
+
+  /* month calendar */
+  .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 11px; }
+  .mcell {
+    border: 1px solid var(--line); border-radius: 10px; min-height: 62px;
+    padding: 5px 7px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  }
+  .mcell b { font-size: 11px; color: var(--muted-ink); }
+  .mcell.today { border-color: var(--violet); }
+  .mcell.today b { color: var(--violet-strong); }
+  .mchip { border-radius: 6px; padding: 0 6px; font-size: 10px; line-height: 1.7; }
+  .mchip.h { background: var(--teal-soft); color: var(--teal); }
+  .mchip.t { background: var(--violet-soft); color: var(--violet-strong); }
+  .mchip.a { background: var(--muted); color: var(--muted-ink); }
+</style>
+
+<div class="caption">
+  <b>日程视图 mockup v3</b> —— 日视图回归<b>列表</b>：「全天任务」（今天做完即可，无钟点）+「定时事项」（有钟点的并排显示）。习惯由系统<b>自动预排</b>到周/月日历（带「自动」标），不用手拖；看不顺眼拖走即可。
+</div>
+
+<div class="wrap">
+  <!-- 日视图：列表 -->
+  <div class="card">
+    <div class="p-head">
+      <div class="t">9月8日 · 周二<small>列表形态 · 全天任务打勾即可，无需定钟点</small></div>
+      <div class="viewswitch"><span class="on">日</span><span>周</span><span>月</span></div>
+    </div>
+
+    <div class="sect">全天任务 · 3</div>
+    <div class="item done"><span class="box yes"><i data-lucide="check"></i></span><span class="title">写完周报复盘</span><span class="tag">↑ 9月W2</span></div>
+    <div class="item"><span class="box"></span><span class="title">整理导图 · 补充案例</span><span class="tag">↑ 9月 · <i data-lucide="book-open"></i>阅读</span></div>
+    <div class="item"><span class="box"></span><span class="title">拿快递</span><span class="tag amber">收集箱</span></div>
+
+    <div class="sect">今日打卡 · 2/4</div>
+    <div class="item done"><span class="box habitbox yes"><i data-lucide="check"></i></span><span class="title"><i data-lucide="dumbbell"></i> 运动 · 练背 + 爬坡 20min</span><span class="tag h">自动 <i data-lucide="check"></i> 12,480步</span></div>
+    <div class="item done"><span class="box habitbox yes"><i data-lucide="check"></i></span><span class="title"><i data-lucide="book-open"></i> 阅读 · 《设计与生活》第3章</span><span class="tag h">连续 12 天</span></div>
+    <div class="item"><span class="box habitbox"></span><span class="title"><i data-lucide="palette"></i> 画画</span><span class="tag h">本周 2/3</span></div>
+    <div class="item"><span class="box habitbox"></span><span class="title"><i data-lucide="flower-2"></i> 冥想</span><span class="tag h">每天</span></div>
+
+    <div class="sect">定时事项 · 仅苹果日历</div>
+    <div class="evt"><span class="time">10:00–11:30</span><span class="what">团队周会</span><span class="src">苹果日历</span></div>
+    <div class="evt"><span class="time">14:00–15:00</span><span class="what">牙医复诊</span><span class="src">苹果日历</span></div>
+
+    <div class="tip">自己的任务和习惯<b>都没有钟点</b>——做完打勾即可。只有苹果日历事件带时间（它们本来就有）。</div>
+  </div>
+
+  <!-- 待排程 -->
+  <div class="card">
+    <h3>待安排 <b>拖到周视图 →</b></h3>
+    <div class="quickadd">
+      <div class="field">随手记：明晚拿快递…（AI 解析时间）</div>
+      <button class="btn">＋</button>
+    </div>
+    <div class="bl-item"><span class="grip">⠿</span><span class="btitle">给妈妈打电话</span><span class="tag">本周</span></div>
+    <div class="bl-item"><span class="grip">⠿</span><span class="btitle">定十一机酒</span><span class="tag">9月 · <i data-lucide="train-front"></i>旅行</span></div>
+
+    <h3 style="margin-top:18px">收集箱 <b>3</b></h3>
+    <div class="bl-item inbox-item"><span class="grip">⠿</span><span class="btitle">还充电宝</span><span class="tag amber">临时</span></div>
+    <div class="bl-item inbox-item"><span class="grip">⠿</span><span class="btitle">iCloud 提醒：续费域名</span><span class="tag amber">提醒事项</span></div>
+
+    <div class="tip">
+      <b>习惯不用拖</b>：按频次和默认时间自动预排（见下方周视图的「自动」块）。这里只放真正需要你决定的计划和杂事。
+    </div>
+  </div>
+</div>
+
+<!-- 周看板 -->
+<div class="wrap full">
+  <div class="card">
+    <div class="p-head">
+      <div class="t">周视图 · 9月W2<small>按天分列 · 习惯自动落入当天，无需手排</small></div>
+      <div class="viewswitch"><span>日</span><span class="on">周</span><span>月</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font-size:11.5px">
+      <div class="wcol"><div class="wcol-h">一 7</div>
+        <span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="check"></i></span><span class="mchip h"><i data-lucide="book-open"></i><i data-lucide="check"></i></span><span class="mchip t">导图 <i data-lucide="check"></i></span>
+      </div>
+      <div class="wcol today"><div class="wcol-h">二 8 · 今天</div>
+        <span class="mchip a">周会 10:00</span><span class="mchip a">牙医 14:00</span>
+        <span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="check"></i></span><span class="mchip h"><i data-lucide="book-open"></i><i data-lucide="check"></i></span><span class="mchip h"><i data-lucide="palette"></i></span>
+        <span class="mchip t">导图</span><span class="mchip t">快递</span>
+      </div>
+      <div class="wcol"><div class="wcol-h">三 9</div>
+        <span class="mchip h"><i data-lucide="dumbbell"></i></span><span class="mchip h"><i data-lucide="book-open"></i></span>
+      </div>
+      <div class="wcol"><div class="wcol-h">四 10</div>
+        <span class="mchip h"><i data-lucide="book-open"></i></span><span class="mchip h"><i data-lucide="palette"></i></span>
+      </div>
+      <div class="wcol"><div class="wcol-h">五 11</div>
+        <span class="mchip h"><i data-lucide="dumbbell"></i></span><span class="mchip h"><i data-lucide="book-open"></i></span><span class="mchip t">定机酒</span>
+      </div>
+      <div class="wcol"><div class="wcol-h">六 12</div>
+        <span class="mchip h"><i data-lucide="dumbbell"></i></span>
+      </div>
+      <div class="wcol"><div class="wcol-h">日 13</div>
+        <span class="mchip h"><i data-lucide="palette"></i></span><span class="mchip t">周复盘 <i data-lucide="sparkles"></i>21:30</span>
+      </div>
+    </div>
+    <div class="tip">习惯按频次<b>自动摊到本周各天</b>（画画每周3次 → 自动落在二/四/日），打勾即打卡；想换天就拖到别的列。没有任何时间格子。</div>
+  </div>
+</div>
+
+<style>
+  .wcol {
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-height: 90px;
+  }
+  .wcol.today { border-color: var(--violet); }
+  .wcol-h { font-size: 10.5px; font-weight: 700; color: var(--muted-ink); margin-bottom: 2px; }
+  .wcol.today .wcol-h { color: var(--violet-strong); }
+</style>
+
+<!-- 月历 -->
+<div class="wrap full">
+  <div class="card">
+    <div class="p-head">
+      <div class="t">月历 · 2026年9月<small>每格当天要点 · 点格进日视图</small></div>
+      <div class="viewswitch"><span>日</span><span>周</span><span class="on">月</span></div>
+    </div>
+    <div class="mgrid">
+      <div class="whead">一</div><div class="whead">二</div><div class="whead">三</div><div class="whead">四</div><div class="whead">五</div><div class="whead">六</div><div class="whead">日</div>
+
+      <div class="mcell"><b>1</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span></div>
+      <div class="mcell"><b>2</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span><span class="mchip a">周会</span></div>
+      <div class="mcell"><b>3</b><span class="mchip h"><i data-lucide="book-open"></i><i data-lucide="palette"></i></span></div>
+      <div class="mcell"><b>4</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span></div>
+      <div class="mcell"><b>5</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span><span class="mchip t">导图</span></div>
+      <div class="mcell"><b>6</b><span class="mchip h"><i data-lucide="dumbbell"></i></span></div>
+      <div class="mcell"><b>7</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i><i data-lucide="palette"></i></span></div>
+
+      <div class="mcell today"><b>8</b><span class="mchip a">周会·牙医</span><span class="mchip t">导图·快递</span><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i><i data-lucide="palette"></i></span></div>
+      <div class="mcell"><b>9</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span></div>
+      <div class="mcell"><b>10</b><span class="mchip h"><i data-lucide="book-open"></i><i data-lucide="palette"></i></span></div>
+      <div class="mcell"><b>11</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="book-open"></i></span><span class="mchip t">定机酒</span></div>
+      <div class="mcell"><b>12</b><span class="mchip h"><i data-lucide="dumbbell"></i></span></div>
+      <div class="mcell"><b>13</b><span class="mchip h"><i data-lucide="dumbbell"></i><i data-lucide="palette"></i></span><span class="mchip t">周复盘<i data-lucide="sparkles"></i></span></div>
+      <div class="mcell"><b>14</b></div>
+
+      <div class="mcell"><b>15</b></div><div class="mcell"><b>16</b></div><div class="mcell"><b>17</b></div><div class="mcell"><b>18</b></div><div class="mcell"><b>19</b></div><div class="mcell"><b>20</b></div><div class="mcell"><b>21</b></div>
+      <div class="mcell"><b>22</b></div><div class="mcell"><b>23</b></div><div class="mcell"><b>24</b></div><div class="mcell"><b>25</b></div><div class="mcell"><b>26</b></div><div class="mcell"><b>27</b></div><div class="mcell"><b>28</b></div>
+      <div class="mcell"><b>29</b></div><div class="mcell"><b>30</b><span class="mchip t">十一出发</span></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--muted);border:1px solid var(--line)"></i>苹果日历</span>
+      <span><i style="background:var(--violet-soft)"></i>计划任务</span>
+      <span><i style="background:var(--teal-soft)"></i>习惯打卡（自动预排）</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

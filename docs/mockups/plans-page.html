@@ -1,0 +1,279 @@
+<title>WorkAsis 计划页</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #2DD4BF; --rose: #FB7185;
+    --shadow-card: 0 4px 20px rgba(140,124,240,0.06);
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1400px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .panels { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1100px) { .panels { grid-template-columns: 1fr; } }
+  .panel-label { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--violet-strong); text-transform: uppercase; margin-bottom: 10px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .p-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .p-head .t { font-size: 18px; font-weight: 800; }
+  .p-head .t small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .btn {
+    background: var(--violet); color: #fff; border: none; border-radius: 12px;
+    font-size: 12.5px; font-weight: 600; padding: 7px 14px; cursor: pointer;
+  }
+  .btn.ghost { background: var(--muted); color: var(--violet-strong); font-weight: 500; }
+
+  .prog { display: flex; align-items: center; gap: 10px; margin: 8px 0 16px; font-size: 12px; color: var(--muted-ink); }
+  .prog .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; background: var(--violet); border-radius: 4px; }
+  .prog b { color: var(--violet-strong); font-variant-numeric: tabular-nums; }
+
+  .item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; font-size: 13.5px; }
+  .item + .item { border-top: 1px dashed var(--line); }
+  .box { width: 17px; height: 17px; border-radius: 6px; border: 1.5px solid var(--line); flex: none; margin-top: 3px; }
+  .box.yes { background: var(--violet); border-color: var(--violet); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .box.cancel { background: var(--muted); border-color: var(--line); color: var(--muted-ink); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .item .body { flex: 1; min-width: 0; }
+  .item .title { font-weight: 600; }
+  .item.done .title { color: var(--muted-ink); text-decoration: line-through; }
+  .item.cancelled .title { color: var(--muted-ink); text-decoration: line-through; font-weight: 400; }
+  .item .sub { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; align-items: center; }
+  .tag { font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 1px 8px; }
+  .tag.gray { color: var(--muted-ink); background: var(--muted); }
+  .mini-bar { width: 64px; height: 5px; border-radius: 3px; background: var(--muted); overflow: hidden; }
+  .mini-bar i { display: block; height: 100%; background: var(--violet); }
+  .mini-pct { font-size: 10.5px; color: var(--muted-ink); font-variant-numeric: tabular-nums; }
+  .act { font-size: 11px; color: var(--violet-strong); white-space: nowrap; border: 1px solid var(--violet-soft); border-radius: 999px; padding: 2px 9px; cursor: pointer; background: var(--card); }
+  .act.gray { color: var(--muted-ink); border-color: var(--line); }
+  .item .children { margin: 6px 0 0 26px; font-size: 12.5px; color: var(--muted-ink); }
+  .item .children div { padding: 2px 0; }
+  .item .children .c-done { text-decoration: line-through; }
+
+  .ai-suggest {
+    margin-top: 14px; border-radius: 14px; padding: 12px 14px;
+    background: linear-gradient(120deg, var(--violet-soft), var(--violet-faint));
+    font-size: 12.5px;
+  }
+  .ai-suggest .who { font-size: 11px; font-weight: 700; color: var(--violet-strong); margin-bottom: 4px; }
+  .ai-suggest p { margin: 0 0 8px; }
+  .ai-suggest .row { display: flex; gap: 8px; }
+
+  .rollover {
+    margin-bottom: 14px; border-radius: 12px; padding: 10px 13px;
+    background: var(--muted); font-size: 12.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .rollover .row { display: flex; gap: 6px; }
+
+  .daycol { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; font-size: 12.5px; }
+  .daycol .dh { font-size: 11px; font-weight: 700; color: var(--muted-ink); margin-bottom: 4px; }
+  .daycol.today { border-color: var(--violet); }
+  .daycol.today .dh { color: var(--violet-strong); }
+  .d-item { display: flex; gap: 7px; align-items: center; padding: 3px 0; }
+  .d-item .box { width: 13px; height: 13px; border-radius: 4px; margin-top: 0; }
+  .d-item.done span:last-child { color: var(--muted-ink); text-decoration: line-through; }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+  .tip b { color: var(--ink); }
+</style>
+
+<div class="caption">
+  <b>计划页 mockup</b> —— 同一条计划「整理读书笔记」在三档视图里的样子：月条目 → 拆到周 → 拆到日。勾选日条目会回写周/月 checkbox 并重算进度。日视图顶部演示<b>昨日未完成 → 顺延 / 归档不做了</b>。
+</div>
+
+<div class="panels">
+
+  <!-- ===== 月视图 ===== -->
+  <section>
+    <div class="panel-label">月视图 · 9月</div>
+    <div class="card">
+      <div class="p-head">
+        <div class="t">9 月计划<small>2026-09 · 共 12 项</small></div>
+        <button class="btn">＋ 新增</button>
+      </div>
+      <div class="prog"><span class="bar"><i style="width:42%"></i></span><b>5/12 · 42%</b></div>
+
+      <div class="item done">
+        <span class="box yes"><i data-lucide="check"></i></span>
+        <div class="body">
+          <div class="title">完成 WorkAsis 设计稿</div>
+          <div class="sub"><span class="tag">← <i data-lucide="rocket"></i> 上线工作台</span></div>
+        </div>
+      </div>
+
+      <div class="item">
+        <span class="box"></span>
+        <div class="body">
+          <div class="title">整理读书笔记</div>
+          <div class="sub">
+            <span class="tag">← <i data-lucide="book-open"></i> 阅读10本书</span>
+            <span class="mini-bar"><i style="width:33%"></i></span><span class="mini-pct">1/3 周</span>
+          </div>
+          <div class="children">
+            <div class="c-done"><i data-lucide="check"></i> 9月W1：摘抄前三章</div>
+            <div>◻ 9月W2：整理成导图（本周进行中）</div>
+            <div>◻ W38：写书评初稿</div>
+          </div>
+        </div>
+        <span class="act">拆到周</span>
+      </div>
+
+      <div class="item cancelled">
+        <span class="box cancel"><i data-lucide="x"></i></span>
+        <div class="body">
+          <div class="title">看《算法导论》第 5 章</div>
+          <div class="sub"><span class="tag gray">已归档 · 不做了</span></div>
+        </div>
+      </div>
+
+      <div class="item">
+        <span class="box"></span>
+        <div class="body">
+          <div class="title">安排十一旅行</div>
+          <div class="sub"><span class="tag">← <i data-lucide="train-front"></i> 旅行2次</span></div>
+        </div>
+        <span class="act">拆到周</span>
+      </div>
+
+      <div class="ai-suggest">
+        <div class="who"><i data-lucide="sparkles"></i> AI 拆解建议</div>
+        <p>「安排十一旅行」可以拆成：9月W2 定目的地和机酒 → W38 做行程表 → W39 出发前清单。要我一键拆好吗？</p>
+        <div class="row"><button class="btn">一键拆解</button><button class="btn ghost">不用了</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 周视图 ===== -->
+  <section>
+    <div class="panel-label">周视图 · 9月W2</div>
+    <div class="card">
+      <div class="p-head">
+        <div class="t">本周计划<small>9/7 – 9/13 · 共 6 项</small></div>
+        <button class="btn">＋ 新增</button>
+      </div>
+      <div class="prog"><span class="bar"><i style="width:50%"></i></span><b>3/6 · 50%</b></div>
+
+      <div class="item done">
+        <span class="box yes"><i data-lucide="check"></i></span>
+        <div class="body"><div class="title">写完周报复盘</div>
+        <div class="sub"><span class="tag gray">↑ 9月</span></div></div>
+        <span class="act gray">已拆完</span>
+      </div>
+
+      <div class="item">
+        <span class="box"></span>
+        <div class="body">
+          <div class="title">整理成导图 <span style="font-weight:400;color:var(--muted-ink)">（读书笔记 2/3）</span></div>
+          <div class="sub"><span class="tag">↑ 9月 · 整理读书笔记</span><span class="mini-bar"><i style="width:50%"></i></span><span class="mini-pct">1/2 天</span></div>
+          <div class="children">
+            <div class="c-done"><i data-lucide="check"></i> 周一：梳理前三章框架</div>
+            <div>◻ 今天：补充案例 → 拖到某天 ⌄</div>
+          </div>
+        </div>
+        <span class="act">拆到日</span>
+      </div>
+
+      <div class="item">
+        <span class="box"></span>
+        <div class="body"><div class="title">给妈妈打电话</div>
+        <div class="sub"><span class="tag gray">仅本周</span></div></div>
+        <span class="act">拆到日</span>
+      </div>
+
+      <h3 style="margin-top:16px">按天看</h3>
+      <div class="daycol"><div class="dh">周一 9/7</div>
+        <div class="d-item done"><span class="box yes"><i data-lucide="check"></i></span><span>梳理前三章框架</span></div>
+      </div>
+      <div class="daycol today"><div class="dh">周二 9/8 · 今天</div>
+        <div class="d-item"><span class="box"></span><span>补充案例</span></div>
+        <div class="d-item"><span class="box"></span><span>给妈妈打电话</span></div>
+      </div>
+      <div class="daycol"><div class="dh">周三 9/9</div>
+        <div class="d-item"><span class="box"></span><span style="color:var(--muted-ink)">＋ 拖到这里</span></div>
+      </div>
+      <div class="tip">桌面端可<b>拖拽</b>条目到某天；移动端长按选「移到某天」。</div>
+    </div>
+  </section>
+
+  <!-- ===== 日视图 ===== -->
+  <section>
+    <div class="panel-label">日视图 · 今天</div>
+    <div class="card">
+      <div class="p-head">
+        <div class="t">9月8日 · 周二<small>与仪表盘「今日计划」同源</small></div>
+        <button class="btn">＋ 新增</button>
+      </div>
+
+      <div class="rollover">
+        <span>昨天还有 <b>1 项</b>未完成：整理导图·补充案例</span>
+        <span class="row"><span class="act">顺延到今天</span><span class="act gray">归档不做了</span></span>
+      </div>
+
+      <div class="prog"><span class="bar"><i style="width:33%"></i></span><b>1/3</b></div>
+
+      <div class="item done">
+        <span class="box yes"><i data-lucide="check"></i></span>
+        <div class="body"><div class="title">梳理前三章框架</div>
+        <div class="sub"><span class="tag">↑ 9月W2 · 整理成导图</span></div></div>
+      </div>
+      <div class="item">
+        <span class="box"></span>
+        <div class="body"><div class="title">补充案例</div>
+        <div class="sub"><span class="tag">↑ 9月W2 · 整理成导图</span></div></div>
+      </div>
+      <div class="item">
+        <span class="box"></span>
+        <div class="body"><div class="title">给妈妈打电话</div>
+        <div class="sub"><span class="tag gray">仅今天</span></div></div>
+      </div>
+
+      <div class="tip">勾选任一条目 → 周/月对应 checkbox 同步回写；子项全完成时父条目自动勾上，关联目标（metric: plans）进度重算。</div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

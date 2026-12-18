@@ -1,0 +1,784 @@
+<title>工作台布局预览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&display=swap">
+<style>
+  /* 页面配色全部取自 app/globals.css 的应用 token；语义色与 work-nav-preview 同族 */
+  :root {
+    color-scheme: light;
+    --paper: #F3F2F8;
+    --background: #FAFAFC; --foreground: #1E1B2E;
+    --card: #FFFFFF; --muted: #F5F3FA; --muted-foreground: #8E8B9E;
+    --primary: #8C7CF0; --primary-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --progress-track: #F3F0FF; --tick: #C9C2E8;
+    --border: #ECE9F4;
+    --pick: #1B7A57; --pick-soft: #E7F3EE;
+    --warn: #A8552F; --warn-soft: #FBEDE5;
+    --danger: #C0392B; --danger-soft: #FBECEA;
+    --chip-blue: #E6F0FB; --chip-blue-ink: #2C6CA8;
+    --chip-violet: #EDE9FE; --chip-violet-ink: #6D5AE0;
+    --chip-amber: #FBF1DC; --chip-amber-ink: #9A6B14;
+    --chip-green: #E7F3EE; --chip-green-ink: #1B7A57;
+    --serif: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #0E0D16; --background: #13121E; --foreground: #F5F3FA;
+      --card: #1E1C2E; --muted: #232136; --muted-foreground: #9B97AE;
+      --primary: #A78BFA; --primary-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --progress-track: #241F3D; --tick: #6D5AE0;
+      --border: #2E2B42;
+      --pick: #5FD3A6; --pick-soft: #17302A;
+      --warn: #E8A583; --warn-soft: #33231B;
+      --danger: #F08A8A; --danger-soft: #3A2124;
+      --chip-blue: #1B2C3D; --chip-blue-ink: #8CC0EE;
+      --chip-violet: #2E2A45; --chip-violet-ink: #C4B5FD;
+      --chip-amber: #33290F; --chip-amber-ink: #E8C57A;
+      --chip-green: #17302A; --chip-green-ink: #5FD3A6;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #0E0D16; --background: #13121E; --foreground: #F5F3FA;
+    --card: #1E1C2E; --muted: #232136; --muted-foreground: #9B97AE;
+    --primary: #A78BFA; --primary-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --progress-track: #241F3D; --tick: #6D5AE0;
+    --border: #2E2B42;
+    --pick: #5FD3A6; --pick-soft: #17302A;
+    --warn: #E8A583; --warn-soft: #33231B;
+    --danger: #F08A8A; --danger-soft: #3A2124;
+    --chip-blue: #1B2C3D; --chip-blue-ink: #8CC0EE;
+    --chip-violet: #2E2A45; --chip-violet-ink: #C4B5FD;
+    --chip-amber: #33290F; --chip-amber-ink: #E8C57A;
+    --chip-green: #17302A; --chip-green-ink: #5FD3A6;
+  }
+
+  body {
+    margin: 0; background: var(--paper); color: var(--foreground);
+    font-family: var(--sans); font-size: 14px; line-height: 1.65;
+    padding-inline: 20px; padding-block: 30px 72px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin-inline: auto; display: flex; flex-direction: column; gap: 48px; }
+
+  .eyebrow { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; color: var(--muted-foreground); }
+  h1 { font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 4.4vw, 34px); line-height: 1.28; margin: 0; text-wrap: balance; letter-spacing: .01em; }
+  h2 { font-family: var(--serif); font-weight: 700; font-size: 19px; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+  h3 { font-size: 13.5px; font-weight: 700; margin: 0; letter-spacing: .01em; }
+  .lede { margin: 14px 0 0; max-width: 64ch; }
+  .hint { margin: 0; color: var(--muted-foreground); font-size: 12.5px; max-width: 68ch; }
+  section { display: flex; flex-direction: column; gap: 16px; }
+  .sec-head { display: flex; flex-direction: column; gap: 7px; border-top: 1px solid var(--border); padding-top: 20px; }
+
+  .screenscroll { overflow-x: auto; border-radius: 16px; padding-bottom: 4px; }
+  .screen {
+    width: 1100px; background: var(--background);
+    border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 12px 36px rgba(24, 20, 50, .09);
+  }
+  .screen-inner { padding: 22px 24px 26px; }
+  .apptop { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  .apptop h4 { font-size: 22px; font-weight: 800; letter-spacing: -.01em; margin: 0; }
+  .apptop .sub { font-size: 12.5px; color: var(--muted-foreground); }
+  .apptop .stamp { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; }
+
+  .grid2 { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; align-items: start; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 16px 18px; box-shadow: 0 4px 20px rgba(140, 124, 240, .06); min-width: 0;
+  }
+  .card > h5 {
+    margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--muted-foreground);
+  }
+  .card > h5 a { color: var(--primary); text-decoration: none; }
+
+  /* ① 工作总结窄带 */
+  .band { grid-column: 1 / -1; display: flex; gap: 14px; background: linear-gradient(to right, var(--violet-soft), var(--violet-faint)); border-radius: 18px; padding: 16px 18px; }
+  .band .spark { width: 34px; height: 34px; flex: none; border-radius: 11px; background: var(--card); display: grid; place-items: center; color: var(--primary-strong); }
+  .band .label { font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--primary-strong); }
+  .band p { margin: 5px 0 0; font-size: 13.5px; }
+  .reminders { margin-top: 11px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .rem { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+  .rem .go { margin-left: auto; color: var(--primary-strong); font-weight: 600; font-size: 12px; white-space: nowrap; }
+
+  /* 任务行 */
+  .rows { display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; gap: 9px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .row:first-child { border-top: 0; }
+  .cb { width: 15px; height: 15px; flex: none; border: 1.5px solid var(--border); border-radius: 4px; }
+  .cb.on { background: var(--primary); border-color: var(--primary); display: grid; place-items: center; }
+  .cb.on::after { content: ""; width: 7px; height: 4px; border-left: 1.8px solid #fff; border-bottom: 1.8px solid #fff; transform: translateY(-1px) rotate(-45deg); }
+  .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.done .t { text-decoration: line-through; color: var(--muted-foreground); }
+  .proj { font-size: 11.5px; color: var(--muted-foreground); white-space: nowrap; }
+  .sub { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted-foreground); margin: 13px 0 3px; }
+  .sub.first { margin-top: 0; }
+  .more { font-size: 12px; color: var(--primary-strong); font-weight: 600; padding-top: 8px; }
+
+  .tag { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+  .tag.od { color: var(--danger); background: var(--danger-soft); }
+  .tag.stall { color: var(--warn); background: var(--warn-soft); }
+  .tag.mute { color: var(--muted-foreground); background: var(--muted); }
+  .tag.ok { color: var(--pick); background: var(--pick-soft); }
+  .when { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .when.od { color: var(--danger); }
+
+  /* ④ 成就 */
+  .achs { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+  .ach { width: 258px; max-width: calc(100% - 24px); flex: none; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; gap: 11px; align-items: flex-start; }
+  .ach .medal { width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--violet-faint); display: grid; place-items: center; font-size: 15px; }
+  .ach .ttl { font-size: 13px; font-weight: 700; }
+  .ach .meta { font-size: 11.5px; color: var(--muted-foreground); margin-top: 2px; }
+
+  /* ⑤ 项目：完全照 GoalsCard 的骨架 */
+  .sum { margin-bottom: 12px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--muted); border-radius: 12px; padding: 8px 12px; font-size: 10.5px; color: var(--muted-foreground); }
+  .sum b { font-size: 13px; font-weight: 700; color: var(--foreground); }
+  .sum .sp { flex: 1; }
+
+  .gthead { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px; padding-right: 36px; font-size: 10.5px; font-weight: 600; color: var(--muted-foreground); }
+  .gthead .srt { display: inline-flex; align-items: center; gap: 2px; }
+  .gthead .caret { font-size: 8px; }
+  .grow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--muted); }
+  .grow > .lk { display: flex; min-width: 0; flex: 1; align-items: center; gap: 12px; }
+  .grow .nm { min-width: 0; width: 160px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+  .grow .cat { width: 72px; flex: none; }
+  .grow .cat span { display: inline-block; border-radius: 4px; padding: 2px 6px; font-size: 10.5px; }
+  .grow .pctcell { display: flex; min-width: 64px; max-width: 380px; flex: 1.5; align-items: center; gap: 8px; }
+  .grow .pbar { position: relative; height: 5px; flex: 1; min-width: 0; }
+  .grow .ptrack { display: block; height: 100%; overflow: hidden; border-radius: 999px; background: var(--progress-track); }
+  .grow .pfill { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .grow .ptick { position: absolute; top: 50%; height: 10px; width: 2px; transform: translateY(-50%); border-radius: 999px; background: var(--tick); }
+  .grow .pnum { flex: none; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .grow .val { width: 80px; flex: none; text-align: right; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+  .grow .hddl { width: 104px; flex: none; font-size: 10.5px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grow .stcell { width: 88px; flex: none; }
+  .editbtn { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; color: var(--muted-foreground); }
+  .fold { font-size: 12.5px; color: var(--muted-foreground); padding-top: 11px; margin-top: 2px; }
+
+  /* 任务书 rail：照 GoalRail 的骨架，去掉页签与池子 */
+  .tb { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .rail { display: flex; flex-direction: column; gap: 8px; }
+  .rbtn { min-height: 40px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font-size: 12px; font-weight: 500; line-height: 18px; display: flex; align-items: center; justify-content: center; }
+  .rbtn.primary { border-color: var(--primary); color: var(--primary); }
+  .rail .tip { font-size: 11px; line-height: 16px; color: var(--muted-foreground); }
+  .rlist { display: flex; flex-direction: column; gap: 2px; }
+  .rgrp { border: 1px solid var(--border); border-radius: 10px; padding: 4px; margin-bottom: 2px; }
+  .rsum { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; font-size: 11px; line-height: 16px; color: var(--muted-foreground); }
+  .rsum .cv { font-size: 8px; }
+  .rsum .n { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .ritem { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 2px 6px; border-radius: 10px; font-size: 12px; line-height: 18px; }
+  .ritem.on { background: var(--muted); font-weight: 500; }
+  .ritem .nm { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ritem .n { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+  .rail .all { padding: 8px; font-size: 12px; color: var(--muted-foreground); text-decoration: underline; }
+
+  .ichip { display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 9px; }
+  .ichip.s18 { width: 18px; height: 18px; }
+  .ichip.s22 { width: 22px; height: 22px; }
+  .ichip svg { display: block; }
+  .t-blue { background: var(--chip-blue); color: var(--chip-blue-ink); }
+  .t-violet { background: var(--chip-violet); color: var(--chip-violet-ink); }
+  .t-amber { background: var(--chip-amber); color: var(--chip-amber-ink); }
+  .t-green { background: var(--chip-green); color: var(--chip-green-ink); }
+
+  .range { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
+  .seg { display: flex; gap: 3px; padding: 3px; border-radius: 11px; background: var(--muted); font-size: 12px; font-weight: 600; }
+  .seg > span { padding: 5px 15px; border-radius: 8px; color: var(--muted-foreground); }
+  .seg > .on { background: var(--card); color: var(--primary-strong); box-shadow: 0 1px 3px rgba(20, 16, 40, .08); }
+  .dateinp { font-size: 12.5px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
+  .addbtn { margin-left: auto; font-size: 12px; font-weight: 600; padding: 8px 16px; border-radius: 999px; background: var(--primary); color: #fff; }
+
+  /* 日历格：只有符号与计数 */
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .day { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; min-height: 124px; display: flex; flex-direction: column; gap: 9px; }
+  .day.today { border-color: var(--primary); box-shadow: 0 0 0 2px var(--violet-faint); }
+  .day .dn { font-size: 11.5px; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .day.today .dn { color: var(--primary-strong); }
+  .marks { display: flex; flex-wrap: wrap; gap: 5px; }
+  .m { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+  .m.ddl { background: transparent; border: 1.6px solid var(--warn); }
+  .day .cnt { margin-top: auto; font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted-foreground); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .mm { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); flex: none; }
+  .mm.ddl { background: transparent; border: 1.6px solid var(--warn); }
+
+  /* 对话框 */
+  .modals { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .backdrop { background: rgba(24, 20, 44, .28); border-radius: 16px; padding: 22px; display: flex; justify-content: center; }
+  .modal { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 18px 44px rgba(20, 16, 40, .22); display: flex; flex-direction: column; gap: 11px; }
+  .modal .mh { display: flex; align-items: center; gap: 10px; }
+  .modal .mh h6 { margin: 0; flex: 1; font-size: 14px; font-weight: 700; }
+  .modal .x { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 8px; color: var(--muted-foreground); }
+  .fld { display: flex; flex-direction: column; gap: 5px; }
+  .fld > span { font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); }
+  .fld .inp { border: 1px solid var(--border); border-radius: 10px; background: var(--background); padding: 8px 11px; font-size: 13px; color: var(--foreground); }
+  .fld .inp.ph { color: var(--muted-foreground); }
+  .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mfoot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 3px; }
+  .mfoot .b { min-height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 0 15px; font-size: 12.5px; }
+  .mtabs { display: flex; gap: 3px; border-radius: 10px; background: var(--muted); padding: 3px; }
+  .mtabs > span { flex: 1; text-align: center; min-height: 30px; line-height: 30px; border-radius: 8px; font-size: 12px; color: var(--muted-foreground); }
+  .mtabs > .on { background: var(--card); font-weight: 600; color: var(--foreground); }
+  .mfoot .b.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+
+  /* 注解 */
+  .notes { display: flex; flex-direction: column; gap: 11px; margin-top: 18px; }
+  .note { display: flex; gap: 12px; font-size: 13px; max-width: 80ch; }
+  .note .k { flex: none; min-width: 42px; font-weight: 700; color: var(--primary-strong); font-size: 13px; }
+  .note .k.plain { color: var(--muted-foreground); }
+
+  .tbl2 { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl2 th { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted-foreground); text-align: left; padding: 0 14px 7px 0; }
+  .tbl2 td { padding: 9px 14px 9px 0; border-top: 1px solid var(--border); vertical-align: top; }
+  .tbl2 td:first-child { white-space: nowrap; font-weight: 600; }
+  .tbl2 code { white-space: nowrap; }
+
+  .pick { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 15px; }
+  .pick-item { display: flex; gap: 12px; align-items: flex-start; font-size: 13.5px; max-width: 84ch; }
+  .pick-item .no { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--violet-faint); color: var(--primary-strong); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; margin-top: 2px; }
+  .rec { color: var(--pick); font-weight: 600; }
+  .cost { color: var(--muted-foreground); font-size: 12.5px; }
+
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--muted); padding: 1px 5px; border-radius: 5px; }
+  a { color: var(--primary-strong); }
+  @media (prefers-reduced-motion: no-preference) { a { transition: color .12s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">WorkAsis · Work 模式 · 落地屏设计 · 第 3 版</p>
+    <h1>工作台与任务书长什么样</h1>
+    <p class="lede">
+      第 3 版：<b>里程碑这个独立概念取消了</b>——它就是一个「有明确 DDL 的日程」，所以直接写成一条挂在项目下、
+      硬截止填那天的任务。不再有第四个日期概念，不再有类型标签集，也不再有单独的一块。
+      项目列表继续复用「2026 年度目标」的骨架，任务书的创建与操作继续对齐 Life。
+      下面每一块都不是示意——配色、圆角、字号、阴影、列宽全部取自应用自己的 token 与组件源码
+      （<code>GoalsCard.tsx</code>、<code>GoalsTable.tsx</code>、<code>GoalRail.tsx</code>、
+      <code>Card.tsx</code>、<code>IconChip.tsx</code>），版心是真实的 <code>max-w-[1100px]</code> 双栏网格。
+    </p>
+    <p class="hint" style="margin-top:10px;">
+      框里的项目、任务、成就都是<b>示例数据</b>，用来说明排布，不是你的真实内容。
+      版心 1100px，窗口不够宽时框内可横向滚动。
+    </p>
+  </header>
+
+  <!-- ============ 一、工作台 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>一 · 工作台 <code>/work</code></h2>
+      <p class="hint">
+        五块。①②③是执行带（我现在做什么），④⑤是情境带（整体到什么状态）。
+        没有里程碑区块——要表示「9.30 出 POC」，就建一条挂在项目下、硬截止写 2026-09-30 的任务。
+      </p>
+    </div>
+
+    <div class="screenscroll">
+      <div class="screen">
+        <div class="screen-inner">
+          <div class="apptop">
+            <h4>工作</h4>
+            <span class="sub">2026 年 9 月 20 日 · 周日</span>
+            <span class="stamp">示例数据</span>
+          </div>
+
+          <div class="grid2">
+            <!-- ① -->
+            <div class="band">
+              <div class="spark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l1.9 4.4 4.4 1.9-4.4 1.9L12 16.2l-1.9-4.4L5.7 9.9l4.4-1.9z"/><path d="M18.4 15.6l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg>
+              </div>
+              <div style="min-width:0;">
+                <div class="label">工作总结</div>
+                <p>过去 7 天完成了 9 件事，「客户 A 数据平台」推进最多——接入层联调收尾、指标口径对齐都已关掉。有两件事卡住了：等「风控规则引擎」的接口冻结回复已经第 3 天，另一个项目根本没有下一步。</p>
+                <div class="reminders">
+                  <div class="rem"><span class="tag od">逾期 3 天</span><span>回复风控接口冻结时间</span><span class="go">去处理 →</span></div>
+                  <div class="rem"><span class="tag stall">停滞</span><span>「内部工具链重构」没有下一步行动</span><span class="go">去看看 →</span></div>
+                  <div class="rem"><span class="tag mute">今天到期</span><span>「客户 A」接入层联调报告要交</span><span class="go">去处理 →</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ② -->
+            <div class="card">
+              <h5><span>今日 TODO</span><span>2 / 7</span></h5>
+              <div class="rows">
+                <div class="row done"><span class="cb on"></span><span class="t">整理上周客户例会纪要</span><span class="proj">客户 A 数据平台</span></div>
+                <div class="row done"><span class="cb on"></span><span class="t">核对指标口径差异清单</span><span class="proj">客户 A 数据平台</span></div>
+                <div class="row"><span class="cb"></span><span class="t">回复风控接口冻结时间</span><span class="tag od">逾期 3 天</span><span class="proj">风控规则引擎</span></div>
+                <div class="row"><span class="cb"></span><span class="t">确认接入层字段映射表</span><span class="proj">客户 A 数据平台</span></div>
+                <div class="row"><span class="cb"></span><span class="t">重构 CI 缓存策略</span><span class="proj">内部工具链重构</span></div>
+                <div class="row"><span class="cb"></span><span class="t">更新招聘 JD 技术栈描述</span><span class="proj">Q4 招聘</span></div>
+                <div class="row"><span class="cb"></span><span class="t">整理 OKR 复盘数据</span><span class="proj">未归属</span></div>
+              </div>
+            </div>
+
+            <!-- ③ 近期 DDL（里程碑已并入） -->
+            <div class="card">
+              <h5><span>近期 DDL</span><span><a href="#">查看全部 →</a></span></h5>
+
+              <div class="sub first">已逾期</div>
+              <div class="rows">
+                <div class="row"><span class="cb"></span><span class="when od">逾期 3 天</span><span class="t">回复风控接口冻结时间</span><span class="proj">风控规则引擎</span></div>
+              </div>
+
+              <div class="sub">7 天内</div>
+              <div class="rows">
+                <div class="row"><span class="cb"></span><span class="when">今天</span><span class="t">提交接入层联调报告</span><span class="proj">客户 A 数据平台</span></div>
+                <div class="row"><span class="cb"></span><span class="when">明天</span><span class="t">给出缓存方案对比</span><span class="proj">内部工具链重构</span></div>
+                <div class="row"><span class="cb"></span><span class="when">9月23日</span><span class="t">确认第三方 SDK 授权</span><span class="proj">客户 A 数据平台</span></div>
+                <div class="row"><span class="cb"></span><span class="when">9月25日</span><span class="t">提交 Q4 招聘需求单</span><span class="proj">Q4 招聘</span></div>
+                <div class="row"><span class="cb"></span><span class="when">9月26日</span><span class="t">评审材料定稿</span><span class="proj">客户 A 数据平台</span></div>
+              </div>
+              <div class="more">还有 2 项</div>
+            </div>
+
+            <!-- ④ -->
+            <div class="card" style="grid-column:1/-1;">
+              <h5><span>成就</span><span><a href="#">查看全部 →</a></span></h5>
+              <div class="achs">
+                <div class="ach"><span class="medal">🏅</span><div><div class="ttl">首个对外交付节点按期完成</div><div class="meta">客户 A 数据平台 · 9月18日</div></div></div>
+                <div class="ach"><span class="medal">🎯</span><div><div class="ttl">连续 10 天有任务完成</div><div class="meta">9月17日</div></div></div>
+                <div class="ach"><span class="medal">📦</span><div><div class="ttl">单周完成 12 项</div><div class="meta">9月14日</div></div></div>
+                <div class="ach"><span class="medal">🤝</span><div><div class="ttl">项目提前 3 天结项</div><div class="meta">内部工具链重构 · 9月11日</div></div></div>
+                <div class="ach"><span class="medal">🧭</span><div><div class="ttl">完成一次季度复盘</div><div class="meta">9月8日</div></div></div>
+              </div>
+            </div>
+
+            <!-- ⑤ 项目：照 GoalsCard 骨架 -->
+            <div class="card" style="grid-column:1/-1;">
+              <h5><span>项目</span><span><a href="#">查看全部 →</a></span></h5>
+
+              <div class="sum">
+                <span style="flex:none;">整体 <b>35%</b></span>
+                <span class="sp"></span>
+                <span style="flex:none;">进行中 4 · 已完成 2 · 停滞 2</span>
+              </div>
+
+              <div class="gthead">
+                <span style="width:22px;flex:none;"></span>
+                <span class="srt" style="min-width:0;flex:1;">项目</span>
+                <span class="srt" style="width:72px;flex:none;">状态</span>
+                <span class="srt" style="min-width:64px;max-width:380px;flex:1.5;">完成度 <span class="caret">▲</span></span>
+                <span style="width:80px;flex:none;text-align:right;">任务</span>
+                <span style="width:104px;flex:none;">最近的硬截止</span>
+                <span style="width:88px;flex:none;">停滞</span>
+              </div>
+
+              <div>
+                <div class="grow">
+                  <span class="lk">
+                    <span class="ichip s22 t-violet"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 7v6c0 4.6-3.3 7.6-8 8.5-4.7-.9-8-3.9-8-8.5V7z"/></svg></span>
+                    <span class="nm">风控规则引擎</span>
+                    <span class="cat"><span style="background:var(--chip-violet);color:var(--chip-violet-ink);">进行中</span></span>
+                    <span class="pctcell">
+                      <span class="pbar"><span class="ptrack"><span class="pfill" style="width:0%"></span></span></span>
+                      <b class="pnum">0%</b>
+                    </span>
+                    <span class="val">0 / 3</span>
+                    <span class="hddl">9月20日 · 逾期</span>
+                    <span class="stcell"><span class="tag stall">停滞</span></span>
+                  </span>
+                  <span class="editbtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 6.5 17.5 9.5"/></svg></span>
+                </div>
+
+                <div class="grow">
+                  <span class="lk">
+                    <span class="ichip s22 t-green"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3 2.5-4.8 5.5-4.8s5.5 1.8 5.5 4.8"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.8 19.5c0-2.2-.8-3.7-2-4.5"/></svg></span>
+                    <span class="nm">Q4 招聘</span>
+                    <span class="cat"><span style="background:var(--chip-violet);color:var(--chip-violet-ink);">进行中</span></span>
+                    <span class="pctcell">
+                      <span class="pbar"><span class="ptrack"><span class="pfill" style="width:33%"></span></span></span>
+                      <b class="pnum">33%</b>
+                    </span>
+                    <span class="val">2 / 6</span>
+                    <span class="hddl">9月25日 · 5 天</span>
+                    <span class="stcell"></span>
+                  </span>
+                  <span class="editbtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 6.5 17.5 9.5"/></svg></span>
+                </div>
+
+                <div class="grow">
+                  <span class="lk">
+                    <span class="ichip s22 t-amber"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.8 3.8 0 0 0 5 5L21 13l-8 8-2-2 8-8z"/><path d="M11 9 4.5 15.5a2 2 0 0 0 0 2.8l1.2 1.2a2 2 0 0 0 2.8 0L15 13"/></svg></span>
+                    <span class="nm">内部工具链重构</span>
+                    <span class="cat"><span style="background:var(--chip-violet);color:var(--chip-violet-ink);">进行中</span></span>
+                    <span class="pctcell">
+                      <span class="pbar"><span class="ptrack"><span class="pfill" style="width:44%"></span></span></span>
+                      <b class="pnum">44%</b>
+                    </span>
+                    <span class="val">4 / 9</span>
+                    <span class="hddl">—</span>
+                    <span class="stcell"><span class="tag stall">停滞</span></span>
+                  </span>
+                  <span class="editbtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 6.5 17.5 9.5"/></svg></span>
+                </div>
+
+                <div class="grow">
+                  <span class="lk">
+                    <span class="ichip s22 t-blue"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg></span>
+                    <span class="nm">客户 A 数据平台</span>
+                    <span class="cat"><span style="background:var(--chip-violet);color:var(--chip-violet-ink);">进行中</span></span>
+                    <span class="pctcell">
+                      <span class="pbar"><span class="ptrack"><span class="pfill" style="width:64%"></span></span></span>
+                      <b class="pnum">64%</b>
+                    </span>
+                    <span class="val">7 / 11</span>
+                    <span class="hddl">9月23日 · 今天</span>
+                    <span class="stcell"></span>
+                  </span>
+                  <span class="editbtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 6.5 17.5 9.5"/></svg></span>
+                </div>
+              </div>
+
+              <div class="fold">已完成 2 · 已归档 5　▸</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note"><span class="k">①</span><span><b>窄带，不是面板。</b>与 Life 的「今日鼓励」同构（紫渐变 + 圆角图标位 + 流式生成），只是标题换成「工作总结」。正文两段：发生了什么、有什么风险。提醒硬上限 3 条，每条一个去处。</span></div>
+      <div class="note"><span class="k">②</span><span><b>不设上限，逾期标记只认硬截止。</b>「整理 OKR 复盘数据」的计划日早就过了，它照样浮在今天的列表里、身上没有红标——这就是「计划日不算逾期」。规则只在 <code>lib/work/schedule.ts</code> 一处实现。</span></div>
+      <div class="note"><span class="k">②③</span><span><b>同一条任务可以同时出现在②和③</b>：「回复风控接口冻结时间」②按计划日收它、③按硬截止收它。两个轴，不是重复。</span></div>
+      <div class="note"><span class="k">③</span><span><b>里程碑小节没有了。</b>里程碑本来就是一个「有明确 DDL 的日程」，所以它写成一条普通任务就够了：挂在项目下、硬截止填那一天。不需要第四个日期字段，不需要类型标签集，不需要单独的组件，也不再有两套措辞（「已过 N 天」对「逾期 N 天」）——只剩一套，而且「逾期」这个词在这套系统里始终只属于 <code>hardDdl</code>。</span></div>
+      <div class="note"><span class="k">③</span><span><b>逾期段永不折叠，其余才折叠。</b>上面逾期 1 条全展；7 天内共 7 条默认铺 5 条。</span></div>
+      <div class="note"><span class="k">④</span><span><b>工作侧的成就墙是同一面墙加了 <code>domain=work</code> 过滤</b>，接口已经支持，不新建数据。Life 的条目在这里一条都不出现。</span></div>
+      <div class="note"><span class="k">⑤</span><span><b>这一块现在是 GoalsCard 的骨架。</b>同样的 <code>Card</code> + 汇总带 + 可排序表头 + 行内进度条 + 行尾铅笔按钮，连列宽都照搬（项目 <code>sm:w-36 lg:w-40</code>、状态 <code>w-[72px]</code>、完成度 <code>flex-[1.5]</code>、任务 <code>w-20 lg:w-24</code>、末列 <code>w-[88px]</code>）。</span></div>
+      <div class="note"><span class="k">⑤</span><span><b>两个槽位换了内容，因为 Work 没有对应字段：</b>Life 的「奖励」列 → <b>最近的硬截止</b>（同样 <code>w-[76px] lg:w-[104px]</code>，取该项目最早的未完成硬截止任务）；Life 的「状态」列装 🚀/🐢 节奏徽章 → Work 装 <b>停滞徽章</b>。位置、宽度、视觉重量都不变，只换里面装的东西。</span></div>
+      <div class="note"><span class="k">⑤</span><span><b>完成度是真数据，不是造出来的。</b>分母是该项目顶层任务数（<code>7 / 11</code> 就是它），不是编的进度百分比。汇总带的「整体 35%」是各进行中项目完成率的均值，与 Life 同口径。<b>没有时间刻度</b>——Life 那条竖线标的是「按周期该到哪了」，项目没有周期，所以线不画、也不编。</span></div>
+      <div class="note"><span class="k">⑤</span><span><b>默认按完成度升序</b>（表头上的 ▲），最没推进的排最前。Life 默认按优先级降序，Work 没有优先级字段，所以换了一个真实存在的轴；点表头随时可换。</span></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:10px;">空态怎么写</h3>
+      <p class="hint" style="margin-bottom:12px;">没有到期的事就不该在界面上造出紧迫感——整块不渲染，而不是渲染一个「逾期 0 条」。</p>
+      <table class="tbl2">
+        <thead><tr><th>区块</th><th>空态文案</th><th>附带的动作</th></tr></thead>
+        <tbody>
+          <tr><td>① 工作总结</td><td>这周还没什么动静。先从今日 TODO 挑一件开始。</td><td>无（模板兜底句）</td></tr>
+          <tr><td>② 今日 TODO</td><td>今天没有排期的事。</td><td>去任务书 →</td></tr>
+          <tr><td>③ 近期 DDL</td><td>近期没有硬截止。</td><td>＋ 新增 DDL</td></tr>
+          <tr><td>④ 成就</td><td>还没有工作侧的成就。</td><td>去确认候选 / 去记录一条</td></tr>
+          <tr><td>⑤ 项目</td><td>还没有项目，去任务书新建一个。</td><td>＋ 新建项目 →</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 二、任务书 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>二 · 任务书 <code>/work/taskbook</code></h2>
+      <p class="hint">
+        左栏 rail 照 <code>GoalRail.tsx</code> 的骨架：顶部一个主按钮、一行提示、按组折叠的列表、底部一个「全部/归档」链接。
+        <b>去掉冒险池，所以连「目标 / 冒险池」那排页签也一起去掉了</b>——只剩一栏就不需要页签。
+      </p>
+    </div>
+
+    <div class="screenscroll">
+      <div class="screen">
+        <div class="screen-inner">
+          <div class="apptop">
+            <h4>任务书</h4>
+            <span class="sub">把方向分解成行动</span>
+            <span class="stamp">示例数据</span>
+          </div>
+
+          <div class="tb">
+            <!-- rail -->
+            <div class="rail">
+              <div class="rbtn primary">＋ 新建项目</div>
+              <p class="tip">右侧为完成度 · 长按排序</p>
+
+              <div class="rlist">
+                <div class="rgrp">
+                  <div class="rsum"><span class="cv">▾</span>进行中<span class="n">4</span></div>
+                  <div class="ritem on">
+                    <span class="ichip s18 t-blue"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg></span>
+                    <span class="nm">客户 A 数据平台</span>
+                    <span class="n">64%</span>
+                  </div>
+                  <div class="ritem">
+                    <span class="ichip s18 t-amber"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.8 3.8 0 0 0 5 5L21 13l-8 8-2-2 8-8z"/><path d="M11 9 4.5 15.5a2 2 0 0 0 0 2.8l1.2 1.2a2 2 0 0 0 2.8 0L15 13"/></svg></span>
+                    <span class="nm">内部工具链重构</span>
+                    <span class="n">44%</span>
+                  </div>
+                  <div class="ritem">
+                    <span class="ichip s18 t-violet"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 7v6c0 4.6-3.3 7.6-8 8.5-4.7-.9-8-3.9-8-8.5V7z"/></svg></span>
+                    <span class="nm">风控规则引擎</span>
+                    <span class="n">0%</span>
+                  </div>
+                  <div class="ritem">
+                    <span class="ichip s18 t-green"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3 2.5-4.8 5.5-4.8s5.5 1.8 5.5 4.8"/><path d="M16 6.2a3 3 0 0 1 0 5.6"/></svg></span>
+                    <span class="nm">Q4 招聘</span>
+                    <span class="n">33%</span>
+                  </div>
+                </div>
+
+                <div class="rgrp">
+                  <div class="rsum"><span class="cv">▾</span>已完成<span class="n">2</span></div>
+                  <div class="ritem"><span class="ichip s18 t-violet"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h6.5v14H4zM13.5 5.5H20v14h-6.5z"/></svg></span><span class="nm">数据字典整理</span><span class="n">100%</span></div>
+                  <div class="ritem"><span class="ichip s18 t-amber"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><span class="nm">值班轮转自动化</span><span class="n">100%</span></div>
+                </div>
+
+                <div class="rgrp">
+                  <div class="rsum"><span class="cv">▸</span>已归档<span class="n">5</span></div>
+                </div>
+              </div>
+
+              <div class="all">所有项目与归档</div>
+            </div>
+
+            <!-- 主区 -->
+            <div>
+              <div class="range">
+                <div class="seg"><span class="on">日</span><span>周</span><span>月</span></div>
+                <span class="dateinp">2026-09-20</span>
+                <span class="addbtn">＋ 新增</span>
+              </div>
+
+              <div class="grid2">
+                <div class="card">
+                  <h5><span>今日待办</span><span>2 / 7</span></h5>
+                  <div class="rows">
+                    <div class="row"><span class="cb"></span><span class="t">回复风控接口冻结时间</span><span class="tag od">逾期 3 天</span></div>
+                    <div class="row"><span class="cb"></span><span class="t">确认接入层字段映射表</span><span class="proj">客户 A 数据平台</span></div>
+                    <div class="row"><span class="cb"></span><span class="t">重构 CI 缓存策略</span><span class="proj">内部工具链重构</span></div>
+                    <div class="row"><span class="cb"></span><span class="t">更新招聘 JD 技术栈描述</span><span class="proj">Q4 招聘</span></div>
+                    <div class="row"><span class="cb"></span><span class="t">整理 OKR 复盘数据</span><span class="proj">未归属</span></div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <h5><span>今天到期</span><span>2</span></h5>
+                  <div class="rows">
+                    <div class="row"><span class="cb"></span><span class="t">提交接入层联调报告</span><span class="proj">客户 A 数据平台</span></div>
+                    <div class="row"><span class="cb"></span><span class="t">接入层联调完成（交付节点）</span><span class="proj">客户 A 数据平台</span></div>
+                  </div>
+                  <p style="margin:10px 0 0;font-size:11.5px;line-height:1.6;color:var(--muted-foreground);">下面这条原来叫「里程碑」，现在它只是一条挂在项目下、硬截止写着今天的普通任务。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note"><span class="k">rail</span><span><b>分组用状态，对应 Life 的分类。</b>进行中 / 已完成 / 已归档，每组一个可折叠的标题行带计数，跟 <code>GoalRail</code> 里按分类分组的 <code>&lt;details&gt;</code> 是同一个东西。</span></div>
+      <div class="note"><span class="k">rail</span><span><b>行内是「图标 + 项目名 + 右侧完成度」</b>，与 Life 目标行的排布一致（<code>IconChip size=18</code>、右侧 <code>tabular-nums</code> 的百分比）。<b>但项目当前没有 icon 字段</b>——要么补上（建议，见第四节），要么这一格退回状态圆点。</span></div>
+      <div class="note"><span class="k">rail</span><span><b>没有冒险池，也没有替代物</b>：工作侧的任务模型里没有「池子」这个字段，为了跟 Life 对称而造一个，等于凭空发明一种不存在的东西。</span></div>
+      <div class="note"><span class="k">主区</span><span>日视图只有两个轴，<b>分区标注</b>：当日待办（计划日轴）、今天到期（硬截止轴）。取消里程碑之后，第三块没有存在必要了。</span></div>
+      <div class="note"><span class="k">顶部</span><span><b>没有工作区切换页签。</b>Life 有「目标与计划 / 习惯管理」是因为它有两套东西；工作侧只有一套。原来页面底部那张里程碑类型标签集卡片整张删掉。</span></div>
+    </div>
+  </section>
+
+  <!-- ============ 三、周视图 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>三 · 周视图（日历格只放符号，不放文字）</h2>
+      <p class="hint">
+        沿用 Life 侧的既定规矩：日历格里不放文字标注，明细靠点某天回日视图看。
+        格子里只有符号与计数。取消里程碑之后只剩两种符号。
+      </p>
+    </div>
+
+    <div class="screenscroll">
+      <div class="screen">
+        <div class="screen-inner">
+          <div class="apptop">
+            <h4>任务书</h4>
+            <span class="sub">2026 年 9 月 21 日 – 9 月 27 日</span>
+            <span class="stamp">示例数据</span>
+          </div>
+
+          <div class="range">
+            <div class="seg"><span>日</span><span class="on">周</span><span>月</span></div>
+            <span class="dateinp">2026-09-21</span>
+            <span class="addbtn">＋ 新增</span>
+          </div>
+
+          <div class="week">
+            <div class="day"><span class="dn">9/21 一</span><div class="marks"><span class="m"></span><span class="m"></span><span class="m"></span><span class="m ddl"></span></div><div class="cnt">3 待办 · 1 截止</div></div>
+            <div class="day"><span class="dn">9/22 二</span><div class="marks"><span class="m"></span><span class="m"></span><span class="m ddl"></span></div><div class="cnt">2 待办 · 1 截止</div></div>
+            <div class="day today"><span class="dn">9/23 三</span><div class="marks"><span class="m"></span><span class="m"></span><span class="m"></span><span class="m ddl"></span></div><div class="cnt">3 待办 · 1 截止</div></div>
+            <div class="day"><span class="dn">9/24 四</span><div class="marks"><span class="m"></span></div><div class="cnt">1 待办</div></div>
+            <div class="day"><span class="dn">9/25 五</span><div class="marks"><span class="m"></span><span class="m"></span><span class="m ddl"></span></div><div class="cnt">2 待办 · 1 截止</div></div>
+            <div class="day"><span class="dn">9/26 六</span><div class="marks"><span class="m"></span></div><div class="cnt">1 待办</div></div>
+            <div class="day"><span class="dn">9/27 日</span><div class="marks"></div><div class="cnt">—</div></div>
+          </div>
+
+          <div class="legend" style="margin-top:14px;">
+            <span><i class="mm"></i>计划任务</span>
+            <span><i class="mm ddl"></i>硬截止</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="hint">点某一天 → 回到日视图看明细。周格子永远不写标题，这是 Life 那边已经定下的规矩，工作侧照用。</p>
+  </section>
+
+  <!-- ============ 四、创建与操作 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>四 · 创建与操作：改成 Life 的做法</h2>
+      <p class="hint">
+        现在工作侧是「页面中段一张内联表单 + 卡片底部一个内联输入框」。Life 是「rail 上一个主按钮 → 弹窗」，
+        这次统一到 Life 这套。两个弹窗的字段按 Work 的三日期语义来，其余的壳（标题、右上 ×、底部按钮、Esc 行为）与
+        <code>GoalFormDialog</code> / <code>PlanDialog</code> 一致。
+      </p>
+    </div>
+
+    <div class="modals">
+      <div class="backdrop">
+        <div class="modal">
+          <div class="mh">
+            <h6>新建项目</h6>
+            <span class="x">×</span>
+          </div>
+          <div class="fld"><span>项目名</span><span class="inp ph">如：客户 B 数据平台交付</span></div>
+          <div class="fld"><span>目标（可选）</span><span class="inp ph">这个项目做成什么样算成</span></div>
+          <div class="frow">
+            <div class="fld"><span>图标</span><span class="inp">数据库 ▾</span></div>
+            <div class="fld"><span>状态</span><span class="inp">进行中 ▾</span></div>
+          </div>
+          <div class="mfoot"><span class="b">取消</span><span class="b primary">建立项目</span></div>
+        </div>
+      </div>
+
+      <div class="backdrop">
+        <div class="modal">
+          <div class="mh">
+            <h6>新增任务</h6>
+            <span class="x">×</span>
+          </div>
+          <div class="fld"><span>要做什么</span><span class="inp ph">下一步要做什么？</span></div>
+          <div class="frow">
+            <div class="fld"><span>计划日期（可选）</span><span class="inp">2026-09-22</span></div>
+            <div class="fld"><span>跟进日期（可选）</span><span class="inp ph">何时去催</span></div>
+          </div>
+          <div class="frow">
+            <div class="fld"><span>硬截止（可选）</span><span class="inp ph">对外承诺的最晚时间</span></div>
+            <div class="fld"><span>循环</span><span class="inp">不循环 ▾</span></div>
+          </div>
+          <div class="fld"><span>归属项目</span><span class="inp">客户 A 数据平台 ▾</span></div>
+          <div class="mfoot"><span class="b">取消</span><span class="b primary">新增</span></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="hint">
+      「新增任务」里的<b>硬截止</b>就是原来「里程碑」的入口——想标一个交付节点，就在这儿把日期填上，
+      它会自动出现在工作台③的近期 DDL 里，也会自动成为项目表「最近的硬截止」那一列的取值。
+      多一个概念不如多一个字段。
+    </p>
+
+    <table class="tbl2">
+      <thead><tr><th>操作</th><th>Life 现在</th><th>Work 改成</th></tr></thead>
+      <tbody>
+        <tr><td>新建顶层容器</td><td>rail 顶上「＋ 新建目标」→ 弹窗</td><td>rail 顶上「＋ 新建项目」→ 弹窗（现在的内联表单撤掉）</td></tr>
+        <tr><td>新建任务</td><td>主区「＋ 新增」→ <code>PlanDialog</code>，选日期与关联目标</td><td>同位置同交互，字段换成三个日期 + 循环 + 归属项目</td></tr>
+        <tr><td>单条任务的操作</td><td>行尾 <code>PlanMenu</code>（⋯）：认领 / 编辑 / 删除</td><td>同款菜单，条目换成：编辑 / 加子任务 / 归入项目 / 删除</td></tr>
+        <tr><td>顶层容器的编辑</td><td>列表行尾铅笔 → <code>GoalFormDialog</code></td><td>同款铅笔 → 项目弹窗（名字 / 目标 / 图标 / 状态）</td></tr>
+        <tr><td>手动排序</td><td>长按 500ms 进排序模式 → 上移 / 下移；也可拖拽跨分类</td><td>同交互；<b>但需要新增一个排序字段</b>，见下节建议 3</td></tr>
+        <tr><td>查看全部 / 归档</td><td>rail 底部「所有目标与归档」</td><td>rail 底部「所有项目与归档」→ <code>/work/projects</code></td></tr>
+        <tr><td>空列表</td><td>rail 是空的提示 + 主区引导</td><td>保持同一套措辞节奏</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ 五、其他建议 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>五 · 其他功能上的建议</h2>
+      <p class="hint">按「要不要现在就做」排序。前三条是「保持一致」的必要条件，不做就有槽位空着。</p>
+    </div>
+    <table class="tbl2">
+      <thead><tr><th>#</th><th>建议</th><th>为什么 / 代价</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><b>给 <code>Project</code> 补 <code>icon</code> + <code>iconTint</code> 两个字段</b></td>
+          <td>目标列表和 rail 的第一格都是 <code>IconChip</code>，项目现在没这个字段，不补就只能显示状态圆点，跟 Life 并排一看就露怯。改动极小：<code>createProject</code> 写 frontmatter 时多写两个键，弹窗里加个图标选择器。</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><b>rail 底部那行「所有项目与归档」指向 <code>/work/projects</code></b></td>
+          <td>你要的「点开能看到所有项目」正落在这里。这个页本次做不做要定一下——不做的话 rail 底部就别放这个链接，别放一个点了没去处的入口。</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><b>要长按排序，就得加一个排序字段</b></td>
+          <td>Life 的 <code>NavigationOrder</code>（分类顺序 + 每个分类内的 rel 顺序，<code>mode: "custom"</code>）住在任务书元数据里。Work 目前没有任何顺序字段，任务书 JSON 里要加一段平级的 <code>projectOrder</code>。这是本次唯一真正要动数据模型的地方——<b>可以先不做</b>，把「长按排序」这行提示去掉即可，其余操作不受影响。</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><b>停滞徽章给一句解释</b></td>
+          <td>判定是「项目没有未完成的顶层任务」，但用户看到的只是「停滞」两个字，会以为是「很久没更新」。建议徽章带 <code>title</code>：<span class="cost">「这个项目没有下一步行动——所有顶层任务都已完成或有主，去拆一件出来。」</span>否则这个徽章会变成噪音。</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><b>项目「最近更新 / 等待事项 / 开放问题」要有地方看</b></td>
+          <td><code>createProject</code> 已经往 <code>prj_*.md</code> 里写了这三节骨架，但界面上一处都看不到，等于写完就丢。建议放进项目详情页（应用只渲染、不解析正文），工作量很小但把一条已有承诺补上了。</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td><b>工作台与任务书共用一个停滞判定函数</b></td>
+          <td>仪表盘⑤和 rail 都会显示停滞，必须是同一处算出来的。建议放 <code>lib/work/schedule.ts</code> 旁边（那个文件已经是「规则只在这一处实现」的样板），别在两个组件里各写一遍。</td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td><b>未归属需要一个「归入项目…」动作</b></td>
+          <td>Life 的池子有「🎲 抽一个 / 认领」；工作侧的未归属是「还没想好归哪个项目」，对应的动作就是<b>归入某个项目</b>。放进 <code>PlanMenu</code>，一条就够，不用为它造一个池子界面。</td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td><b>成就入口先只放 12 条、不放「查看全部」</b></td>
+          <td>除非这次一并做 <code>/work/achievements</code>。那个页本质是同一面墙加 <code>domain=work</code>，复用现有过滤即可，不需要新数据。</td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td><b>所有跨模式链接用同一套守卫</b></td>
+          <td>这次的「查看全部」「所有项目与归档」「点行进任务书」全部必须留在 <code>/work</code> 下。建议加一条测试：遍历工作侧导航渲染出的所有 <code>href</code>，断言都以 <code>/work</code> 开头——这比每次靠人记可靠。</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td><b>项目行点进去要落在「选中该项目」的状态</b></td>
+          <td>Life 是 <code>/taskbook?goal=&lt;rel&gt;</code>；Work 对应 <code>/work/taskbook?project=&lt;rel&gt;</code>。要顺手确认工作侧的任务书读取 <code>?project=</code> 时不会因为 pathname 推导而切模式（这跟之前那个「设置页切回生活」是同一类坑）。</td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td><b>取消里程碑要连根删，别只删界面</b></td>
+          <td>已经落地的有 <code>lib/work/milestones.ts</code>、<code>milestone-store.ts</code>、<code>components/work/</code> 下的 <code>ProjectMilestones</code> / <code>MilestoneTypesCard</code> / <code>WorkMilestoneAgenda</code>、两个 API 路由，以及 <code>schedule.ts</code> 里那四个里程碑函数；项目 frontmatter 的 <code>milestones</code> 键、任务书里的 <code>milestoneTypes</code> 键、<code>scaffold.ts</code> 的初始化也要一起去掉。测试里有一批专门测它的（<code>milestone-page</code> / <code>milestone-store</code> / <code>milestones</code>）要删或改。<span class="cost">好消息：本地 vault 里没有任何 Work 数据（没有 <code>vault/Work/</code>、没有项目页、没有任务书 JSON），所以这一刀没有迁移成本。但 self-host 那台上如果有真实项目，动之前先看一眼有没有人真写过里程碑。</span></td>
+        </tr>
+        <tr>
+          <td>12</td>
+          <td><b>别误删 Life 侧的 <code>lib/achievements/milestones.ts</code></b></td>
+          <td>同名但是两回事——那是生活侧「自动获得的进度里程碑」（打卡达标自动解锁那类），跟工作侧的交付节点毫无关系。<code>lib/work/milestones.ts</code> 的注释里已经写明「两者不许互相借用」，删的时候别顺着名字一起删掉。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ 六、待定 ============ -->
+  <section>
+    <div class="sec-head">
+      <h2>六 · 还需要你定的</h2>
+      <p class="hint">定完这四条我就把设计稿按这一版写实、写成正式文档。</p>
+    </div>
+    <div class="pick">
+      <div class="pick-item"><span class="no">1</span><span><b>建议 1 和 2 做不做</b>（补 <code>icon</code> 字段、做 <code>/work/projects</code>）。这两条决定项目列表和 rail 能不能真的跟 Life 长得一样；不做的话我会把对应槽位撤掉，而不是留个空壳。</span></div>
+      <div class="pick-item"><span class="no">2</span><span><b>长按排序这次做不做</b>（要加排序字段）。<span class="rec">建议：先不做</span>，把提示行去掉，其余交互不受影响。</span></div>
+      <div class="pick-item"><span class="no">3</span><span><b>已经写过的旧里程碑数据怎么处理</b>。本地 vault 是空的，这一刀没有迁移成本；但如果 self-host 那台已经有项目页写过 <code>milestones:</code>，要先决定是「原样留在 frontmatter 里不管」还是「转成一条硬截止等于该日期的任务」。<span class="rec">建议：本地直接删干净；线上先看一眼有没有真实数据再定。</span></span></div>
+      <div class="pick-item"><span class="no">4</span><span><b>任务书这次做到哪一步</b>。rail + 日视图能立刻替掉现在「项目平铺」的样子，周/月是增量。<span class="rec">建议：先 rail + 日视图</span>。</span></div>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,21 @@
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { VaultStore } from "@/lib/vault/store";
+import { integrationGoalCandidates, prepareGoalMigration } from "@/lib/integrations/goal-selection";
+import { createGoal } from "@/lib/goals/goals";
+let root: string, store: VaultStore;
+beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "goal-selection-")); store = new VaultStore(root); });
+afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+it("previews legacy Library migration without changing source files", async () => {
+  const rel = "Personal/Goals/2026/Read.md";
+  const raw = "---\nmetric: {source: library, target: 12}\ncustom: keep\n---\nMy motivation\n";
+  await store.updateText(rel, () => raw);
+  expect(await integrationGoalCandidates(store, "library")).toContainEqual(expect.objectContaining({ rel, eligible: true }));
+  const migration = await prepareGoalMigration(store, "library", rel);
+  expect(migration.changes.at(-1)?.after).toContain("My motivation");
+  expect(migration.changes.at(-1)?.after).toContain("custom: keep");
+  expect(await store.readFile(rel)).toBe(raw);
+  expect(await store.readTextIfExists("Personal/quantities.json")).toBeNull();
+});

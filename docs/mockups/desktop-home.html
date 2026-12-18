@@ -1,0 +1,459 @@
+<title>WorkAsis 桌面端首页</title>
+<style>
+  :root {
+    --bg: #FAFAFC;
+    --ink: #1E1B2E;
+    --card: #FFFFFF;
+    --violet: #8C7CF0;
+    --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE;
+    --violet-faint: #F3F0FF;
+    --muted: #F5F3FA;
+    --muted-ink: #8E8B9E;
+    --line: #ECE9F4;
+    --teal: #2DD4BF;
+    --amber: #FBBF24;
+    --rose: #FB7185;
+    --shadow-card: 0 4px 20px rgba(140, 124, 240, 0.06);
+    --shadow-pop: 0 12px 40px rgba(140, 124, 240, 0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+
+  .caption {
+    max-width: 1240px; margin: 0 auto; padding: 28px 28px 0;
+    font-size: 13px; color: var(--muted-ink);
+  }
+  .caption b { color: var(--ink); }
+
+  .shell { max-width: 1240px; margin: 16px auto 60px; padding: 0 28px; }
+  .app {
+    display: flex; min-height: 780px;
+    background: var(--bg);
+    border: 1px solid var(--line); border-radius: 24px;
+    overflow: hidden; box-shadow: var(--shadow-pop);
+    position: relative;
+  }
+
+  /* sidebar */
+  .side {
+    width: 196px; flex: none; background: var(--card);
+    border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; padding: 20px 14px;
+  }
+  .logo { font-size: 17px; font-weight: 800; padding: 0 10px 18px; }
+  .logo span { color: var(--violet); }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav a {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 12px;
+    font-size: 13.5px; color: var(--muted-ink); text-decoration: none; font-weight: 500;
+  }
+  .nav a .ic { width: 22px; text-align: center; }
+  .nav a.on { background: var(--violet-soft); color: var(--violet-strong); font-weight: 700; }
+  .side .spacer { flex: 1; }
+  .modeswitch { display: flex; background: var(--muted); border-radius: 12px; padding: 3px; font-size: 12px; font-weight: 600; }
+  .modeswitch span { flex: 1; text-align: center; padding: 6px 0; border-radius: 9px; color: var(--muted-ink); }
+  .modeswitch .on { background: var(--violet); color: #fff; }
+
+  /* main */
+  .main { flex: 1; padding: 26px 30px; overflow: hidden; min-width: 0; }
+  .topbar { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+  .greet { font-size: 22px; font-weight: 800; }
+  .greet small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 3px; }
+  .datepill { font-size: 12px; color: var(--muted-ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 16px 18px; box-shadow: var(--shadow-card);
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600;
+    letter-spacing: 0.06em; color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+  .span2 { grid-column: span 2; }
+
+  /* AI encouragement */
+  .ai-card {
+    background: linear-gradient(120deg, var(--violet-soft), var(--violet-faint));
+    border: none; display: flex; gap: 14px; align-items: flex-start;
+  }
+  .avatar { width: 34px; height: 34px; border-radius: 11px; background: var(--violet); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; font-weight: 700; }
+  .ai-card .who { font-size: 11px; font-weight: 700; color: var(--violet-strong); margin-bottom: 3px; }
+  .ai-card p { margin: 0; font-size: 13.5px; line-height: 1.6; }
+
+  /* achievements strip */
+  .ach-strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 2px; }
+  .ach {
+    flex: none; width: 218px; border-radius: 14px; padding: 12px 14px;
+    border: 1px solid var(--line); background: var(--muted);
+  }
+  .ach.soon { background: linear-gradient(135deg, var(--violet-soft), var(--violet-faint)); border-color: transparent; }
+  .ach .a-tag { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--violet-strong); }
+  .ach.won .a-tag { color: var(--muted-ink); }
+  .ach .a-title { font-size: 13.5px; font-weight: 700; margin: 4px 0 3px; }
+  .ach .a-sub { font-size: 11.5px; color: var(--muted-ink); }
+  .ach .a-bar { height: 6px; border-radius: 3px; background: var(--card); margin-top: 8px; overflow: hidden; }
+  .ach .a-bar i { display: block; height: 100%; background: var(--violet); border-radius: 3px; }
+
+  /* week rhythm */
+  .week { display: flex; gap: 8px; margin-bottom: 14px; }
+  .day { flex: 1; text-align: center; font-size: 10.5px; color: var(--muted-ink); }
+  .day .dot {
+    width: 26px; height: 26px; border-radius: 50%; margin: 0 auto 3px;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  }
+  .day.full .dot { background: var(--violet); color: #fff; }
+  .day.part .dot { background: var(--violet-soft); color: var(--violet-strong); }
+  .day.none .dot { background: var(--muted); color: var(--muted-ink); }
+  .day.today .dot { outline: 2px solid var(--violet); outline-offset: 2px; }
+
+  /* habits */
+  .habits { display: flex; gap: 10px; }
+  .habit {
+    flex: 1; border-radius: 14px; padding: 12px 6px; text-align: center;
+    background: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .habit .ring {
+    width: 38px; height: 38px; border-radius: 50%; margin: 0 auto 7px;
+    display: flex; align-items: center; justify-content: center; font-size: 16px;
+  }
+  .habit.done .ring { background: var(--violet); color: #fff; }
+  .habit.todo .ring { border: 2px dashed var(--line); color: var(--muted-ink); background: var(--card); }
+  .habit small { display: block; font-weight: 400; font-size: 11px; color: var(--muted-ink); margin-top: 3px; }
+  .habit .rate { color: var(--violet-strong); }
+
+  /* todos */
+  .todo-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13.5px; }
+  .todo-row + .todo-row { border-top: 1px dashed var(--line); }
+  .box { width: 17px; height: 17px; border-radius: 6px; border: 1.5px solid var(--line); flex: none; }
+  .box.yes { background: var(--violet); border-color: var(--violet); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .todo-row .from { margin-left: auto; font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 2px 9px; flex: none; }
+  .todo-row.done span { color: var(--muted-ink); text-decoration: line-through; }
+
+  /* goals */
+  .goal-cat { font-size: 12px; font-weight: 700; color: var(--muted-ink); margin: 12px 0 6px; }
+  .goal-cat:first-of-type { margin-top: 0; }
+  .goal-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 13.5px; }
+  .goal-row + .goal-row { border-top: 1px dashed var(--line); }
+  .goal-row .gicon { width: 24px; text-align: center; }
+  .goal-row .gname { width: 148px; font-weight: 600; }
+  .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: var(--violet); }
+  .goal-row .pct { width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted-ink); }
+  .goal-row .stars { width: 56px; font-size: 11px; letter-spacing: 1px; }
+  .goal-row .reward { font-size: 11.5px; color: var(--muted-ink); background: var(--muted); border-radius: 999px; padding: 2px 10px; }
+  .goal-overall { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+  .goal-overall b { font-size: 20px; color: var(--violet-strong); font-variant-numeric: tabular-nums; }
+
+  /* notes */
+  .note-card { cursor: pointer; position: relative; transition: border-color .15s; }
+  .note-card:hover { border-color: var(--violet); }
+  .note-card .edit-hint {
+    position: absolute; top: 14px; right: 16px; font-size: 11px;
+    color: var(--violet-strong); opacity: 0; transition: opacity .15s;
+  }
+  .note-card:hover .edit-hint { opacity: 1; }
+  .note-line { font-size: 13.5px; }
+  .note-line em { font-style: normal; color: var(--violet-strong); }
+  .note-meta { font-size: 11px; color: var(--muted-ink); margin-top: 5px; }
+
+  /* mood */
+  .mood-chart { display: block; width: 100%; height: 64px; }
+  .mood-today { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted-ink); }
+  .mood-today .face {
+    width: 28px; height: 28px; border-radius: 50%; background: var(--muted);
+    display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer;
+  }
+  .mood-today .face.sel { background: var(--violet-soft); outline: 2px solid var(--violet); }
+
+  /* reviews */
+  .reviews { display: flex; gap: 12px; }
+  .review { flex: 1; border-radius: 14px; border: 1px solid var(--line); padding: 12px 14px; font-size: 13px; background: var(--muted); }
+  .review .rtype { font-size: 10.5px; font-weight: 700; color: var(--violet-strong); letter-spacing: 0.08em; }
+  .review .rtitle { font-weight: 700; margin: 3px 0 2px; }
+  .review .rmeta { font-size: 11px; color: var(--muted-ink); }
+
+  /* chat drawer */
+  .chatdrawer { width: 400px; flex: none; background: var(--card); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+  .chat-head { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .chat-head .avatar { width: 28px; height: 28px; font-size: 13px; border-radius: 9px; }
+  .chat-head .t { font-weight: 700; font-size: 14px; }
+  .chat-head .t small { display: block; font-size: 11px; font-weight: 400; color: var(--muted-ink); }
+  .chat-body { flex: 1; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .msg { max-width: 88%; border-radius: 15px; padding: 10px 13px; font-size: 13px; line-height: 1.6; }
+  .msg.ai { background: var(--muted); border-bottom-left-radius: 5px; align-self: flex-start; }
+  .msg.me { background: var(--violet); color: #fff; border-bottom-right-radius: 5px; align-self: flex-end; }
+  .msg.toolok { align-self: center; background: var(--violet-faint); color: var(--violet-strong); font-size: 11.5px; border-radius: 999px; padding: 5px 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11.5px; border: 1px solid var(--violet); color: var(--violet-strong); border-radius: 999px; padding: 4px 12px; background: var(--card); cursor: pointer; }
+  .inputbar { display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--line); padding: 13px 16px; }
+  .inputbar .field { flex: 1; background: var(--muted); border-radius: 999px; padding: 9px 15px; font-size: 12.5px; color: var(--muted-ink); }
+  .inputbar .send { width: 34px; height: 34px; border-radius: 50%; background: var(--violet); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; }
+
+  .hico { width: 34px; height: 34px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; }
+  .hico .lucide { width: 18px; height: 18px; }
+  .gchip { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .gchip .lucide { width: 15px; height: 15px; }
+  .goal-row .gicon { width: auto; }
+  .nav-toggle { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: var(--muted-ink); text-decoration: none; cursor: pointer; }
+  .nav-toggle:hover { background: var(--muted); }
+  .app.rail .side { width: 66px; padding: 20px 10px; }
+  .app.rail .logo { font-size: 0; text-align: center; padding-bottom: 14px; }
+  .app.rail .logo::after { content: "W"; font-size: 17px; font-weight: 800; color: var(--violet); }
+  .app.rail .nav a { justify-content: center; font-size: 0; gap: 0; padding: 10px 0; }
+  .app.rail .nav a .ic { width: auto; }
+  .app.rail .modeswitch { display: none; }
+  .app.rail .nt-label { display: none; }
+  .app.rail .nav-toggle { justify-content: center; }
+  .app.rail .nav-toggle .lucide { transform: rotate(180deg); }
+
+  .fab {
+    position: absolute; right: 28px; bottom: 28px;
+    height: 46px; border-radius: 999px; padding: 0 20px;
+    background: var(--violet); color: #fff; font-size: 13.5px; font-weight: 600;
+    display: none; align-items: center; gap: 8px;
+    box-shadow: 0 8px 24px rgba(140,124,240,0.4); cursor: pointer; border: none;
+  }
+  .app.chat-closed .chatdrawer { display: none; }
+  .app.chat-closed .fab { display: flex; }
+
+  .hint { font-size: 11.5px; color: var(--muted-ink); text-align: center; margin-top: 4px; }
+</style>
+
+<div class="caption">
+  <b>桌面端首页 mockup v2</b> —— 新顺序：AI 鼓励 → <b>成就横滑条</b> → 今日打卡（带<b>本周节奏条</b>）→ 今日计划 → 年度目标 → 生活小记（<b>点击卡片可直接编辑</b>）+ <b>心情曲线</b> → 图书馆。右侧对话抽屉的「帮我打卡画画」仍可点，左侧会实时变。
+</div>
+
+<div class="shell">
+  <div class="app" id="app">
+
+    <aside class="side">
+      <div class="logo">WL<span>Asist</span></div>
+      <nav class="nav">
+        <a href="#" class="on"><span class="ic"><i data-lucide="home"></i></span>仪表盘</a>
+        <a href="#"><span class="ic"><i data-lucide="target"></i></span>目标</a>
+        <a href="#"><span class="ic"><i data-lucide="check"></i></span>打卡</a>
+        <a href="#"><span class="ic"><i data-lucide="list"></i></span>计划</a>
+        <a href="#"><span class="ic"><i data-lucide="sparkles"></i></span>复盘</a>
+        <a href="#"><span class="ic"><i data-lucide="star"></i></span>成就墙</a>
+        <a href="#"><span class="ic"><i data-lucide="library-big"></i></span>图书馆</a>
+      </nav>
+      <div class="spacer"></div>
+      <div class="modeswitch"><span class="on">个人</span><span>工作</span></div>
+      <a class="nav-toggle" onclick="document.getElementById('app').classList.toggle('rail');return false" href="#"><i data-lucide="chevrons-left"></i><span class="nt-label">收起侧栏</span></a>
+    </aside>
+
+    <div class="main">
+      <div class="topbar">
+        <div class="greet">早上好，Momo<small>连续记录 12 天 · 本周已复盘 <i data-lucide="check"></i></small></div>
+        <span class="datepill">2026年9月8日 · 周一</span>
+      </div>
+
+      <div class="grid">
+
+        <div class="card ai-card span2">
+          <div class="avatar"><i data-lucide="sparkles"></i></div>
+          <div>
+            <div class="who">今日鼓励</div>
+            <p>上周复盘你定下「画画」恢复到每周 3 次，这周已完成 2 次，今天补一次就达标了。阅读目标 10 本已 100%，要不要把《设计与生活》开起来？</p>
+          </div>
+        </div>
+
+        <!-- 成就横滑条 -->
+        <div class="card span2">
+          <h3>成就 <b>进入成就墙 →</b></h3>
+          <div class="ach-strip">
+            <div class="ach soon">
+              <div class="a-tag">即将达成</div>
+              <div class="a-title"><i data-lucide="palette"></i> 绘画10次</div>
+              <div class="a-sub">再画 3 次 · 本周打卡画画即可推进</div>
+              <div class="a-bar"><i style="width:70%"></i></div>
+            </div>
+            <div class="ach soon">
+              <div class="a-tag">即将达成</div>
+              <div class="a-title"><i data-lucide="flame"></i> 连续运动 7 天</div>
+              <div class="a-sub">再坚持 1 天 · 今天还没打卡哦</div>
+              <div class="a-bar"><i style="width:86%"></i></div>
+            </div>
+            <div class="ach won">
+              <div class="a-tag">9月5日 · 新成就</div>
+              <div class="a-title"><i data-lucide="book-open"></i> 读完今年第 10 本书</div>
+              <div class="a-sub">目标「阅读10本书」100% 达成</div>
+            </div>
+            <div class="ach won">
+              <div class="a-tag">8月28日</div>
+              <div class="a-title"><i data-lucide="dumbbell"></i> 连续运动 30 天</div>
+              <div class="a-sub">本年累计运动 87 次</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 今日打卡 + 本周节奏 -->
+        <div class="card">
+          <h3>今日打卡 <b id="habitCount">2/4</b></h3>
+          <div class="week">
+            <div class="day full"><span class="dot">4</span>一</div>
+            <div class="day full"><span class="dot">4</span>二</div>
+            <div class="day part"><span class="dot">2</span>三</div>
+            <div class="day full"><span class="dot">4</span>四</div>
+            <div class="day part"><span class="dot">3</span>五</div>
+            <div class="day none"><span class="dot">1</span>六</div>
+            <div class="day part today"><span class="dot">2</span>日</div>
+          </div>
+          <div class="habits">
+            <div class="habit done"><span class="hico" style="background:#FFE8D6;color:#EA7A3C"><i data-lucide="dumbbell"></i></span><span class="ring"><i data-lucide="check"></i></span>运动<small>连续 6 天 · 月 <span class="rate">92%</span></small></div>
+            <div class="habit done"><span class="hico" style="background:#E0ECFF;color:#4A7FD4"><i data-lucide="book-open"></i></span><span class="ring"><i data-lucide="check"></i></span>阅读<small>连续 12 天 · 月 <span class="rate">100%</span></small></div>
+            <div class="habit todo" id="habitDraw"><span class="hico" style="background:#FFE4EC;color:#E05B8A"><i data-lucide="palette"></i></span><span class="ring">＋</span>画画<small>每周 3 次 · 本周 2/3</small></div>
+            <div class="habit todo"><span class="hico" style="background:#DFF5EC;color:#2FA37C"><i data-lucide="flower-2"></i></span><span class="ring">＋</span>冥想<small>每天 · 月 <span class="rate">43%</span></small></div>
+          </div>
+        </div>
+
+        <!-- 今日计划 -->
+        <div class="card">
+          <h3>今日计划 <b>月进度 5/12</b></h3>
+          <div class="todo-row done"><span class="box yes"><i data-lucide="check"></i></span><span>写完周报复盘</span><span class="from">← 本周</span></div>
+          <div class="todo-row"><span class="box"></span><span>整理读书笔记（拆分 1/3）</span><span class="from">← 9月·阅读</span></div>
+          <div class="todo-row"><span class="box"></span><span>给妈妈打电话</span><span class="from">今天新增</span></div>
+          <div class="todo-row" id="todoPaint"><span class="box"></span><span>画一幅水彩小稿</span><span class="from">← <i data-lucide="palette"></i>绘画10次</span></div>
+        </div>
+
+        <!-- 年度目标 -->
+        <div class="card span2">
+          <h3>2026 年度目标 <b>查看全部 →</b></h3>
+          <div class="goal-overall">整体完成度 <b>58%</b> · 进行中 9 项 · 已完成 3 项</div>
+
+          <div class="goal-cat">自我提升</div>
+          <div class="goal-row"><span class="gicon gchip" style="background:#FFE4EC;color:#E05B8A"><i data-lucide="palette"></i></span><span class="gname">绘画10次</span><span class="bar"><i style="width:60%"></i></span><span class="pct">60%</span><span class="stars"><i data-lucide="star"></i><i data-lucide="star"></i></span><span class="reward">1k 奖励金</span></div>
+          <div class="goal-row"><span class="gicon gchip" style="background:#FFE8D6;color:#EA7A3C"><i data-lucide="bike"></i></span><span class="gname">运动72次</span><span class="bar"><i style="width:41%"></i></span><span class="pct">41%</span><span class="stars"><i data-lucide="star"></i><i data-lucide="star"></i></span><span class="reward">健康的身体</span></div>
+          <div class="goal-row"><span class="gicon gchip" style="background:#E0ECFF;color:#4A7FD4"><i data-lucide="book-open"></i></span><span class="gname">阅读10本书</span><span class="bar"><i style="width:100%"></i></span><span class="pct">100%</span><span class="stars"><i data-lucide="star"></i><i data-lucide="star"></i></span><span class="reward">1k 奖励金</span></div>
+
+          <div class="goal-cat">快乐生活</div>
+          <div class="goal-row"><span class="gicon gchip" style="background:#FFF3D1;color:#C08A1E"><i data-lucide="train-front"></i></span><span class="gname">旅行2次</span><span class="bar"><i style="width:50%"></i></span><span class="pct">50%</span><span class="stars"><i data-lucide="star"></i></span><span class="reward">旅行的快乐</span></div>
+          <div class="goal-row"><span class="gicon gchip" style="background:#F3E8FF;color:#8B5CF6"><i data-lucide="paw-print"></i></span><span class="gname">教会猫猫三个新动作</span><span class="bar"><i style="width:67%"></i></span><span class="pct">67%</span><span class="stars"><i data-lucide="star"></i></span><span class="reward">晒猫的快乐</span></div>
+        </div>
+
+        <!-- 生活小记（点击编辑） -->
+        <div class="card note-card" title="点击编辑今日小记">
+          <h3>生活小记</h3>
+          <span class="edit-hint"><i data-lucide="pen-line"></i> 点击编辑</span>
+          <div class="note-line">今天最有成就感的事：<em>原型终于跑通了</em></div>
+          <div class="note-meta">感恩：楼下的猫主动蹭了我 · 昨天 21:42</div>
+        </div>
+
+        <!-- 心情曲线 -->
+        <div class="card">
+          <h3>近 14 天心情 <b>平均 7.2</b></h3>
+          <svg class="mood-chart" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="16" x2="300" y2="16" stroke="var(--line)" stroke-dasharray="3 4"/>
+            <line x1="0" y1="32" x2="300" y2="32" stroke="var(--line)" stroke-dasharray="3 4"/>
+            <line x1="0" y1="48" x2="300" y2="48" stroke="var(--line)" stroke-dasharray="3 4"/>
+            <polyline fill="none" stroke="var(--violet)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+              points="6,40 28,32 50,36 72,24 94,28 116,20 138,32 160,28 182,36 204,24 226,20 248,28 270,16 292,22"/>
+            <circle cx="292" cy="22" r="4" fill="var(--violet)"/>
+          </svg>
+          <div class="mood-today">
+            今天：
+            <span class="face"><i data-lucide="frown"></i></span><span class="face"><i data-lucide="meh"></i></span><span class="face sel"><i data-lucide="smile"></i></span><span class="face"><i data-lucide="laugh"></i></span><span class="face"><i data-lucide="party-popper"></i></span>
+          </div>
+        </div>
+
+        <!-- 图书馆 -->
+        <div class="card span2">
+          <h3>图书馆 <b>写读后感 →</b></h3>
+          <div class="reviews">
+            <div class="review"><div class="rtype"><i data-lucide="book-open"></i> 在读</div><div class="rtitle">设计与生活</div><div class="rmeta">第 3 章 · 关联「阅读10本书」</div></div>
+            <div class="review"><div class="rtype"><i data-lucide="book-open"></i> 读完</div><div class="rtitle">悉达多</div><div class="rmeta"><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i> · 读后感已写</div></div>
+            <div class="rmeta">EP.42 · 未评分</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- chat drawer -->
+    <aside class="chatdrawer">
+      <div class="chat-head">
+        <span class="avatar"><i data-lucide="sparkles"></i></span>
+        <div class="t">个人助理<small>由 DeepSeek Harness 驱动</small></div>
+        <span style="flex:1"></span>
+        <button class="chip" onclick="document.getElementById('app').classList.add('chat-closed')">收起 ›</button>
+      </div>
+      <div class="chat-body">
+        <div class="msg ai">早上好！今天还差 2 项打卡。另外「绘画10次」只差 3 次了，今天安排了一幅水彩小稿，要现在画吗？</div>
+        <div class="msg me">想画，但可能只有半小时</div>
+        <div class="msg ai">半小时足够一幅小稿了。画完告诉我，我帮你同时完成打卡和计划勾选。</div>
+        <div class="chips">
+          <span class="chip" onclick="doPaint(this)">帮我打卡画画</span>
+          <span class="chip">写今日小记</span>
+          <span class="chip">看看本周复盘</span>
+        </div>
+        <div id="toolslot"></div>
+      </div>
+      <div class="inputbar">
+        <div class="field">和 AI 说点什么…</div>
+        <div class="send">↑</div>
+      </div>
+    </aside>
+
+    <button class="fab" onclick="document.getElementById('app').classList.remove('chat-closed')"><i data-lucide="sparkles"></i> 打开对话</button>
+  </div>
+  <div class="hint">成就条：左两张"即将达成"带进度 · 右两张"已解锁" · 横滑查看更多</div>
+</div>
+
+<script>
+  function doPaint(el) {
+    if (el.dataset.done) return;
+    el.dataset.done = "1";
+    var habit = document.getElementById('habitDraw');
+    habit.classList.remove('todo');
+    habit.classList.add('done');
+    habit.querySelector('.ring').textContent = '✓';
+    habit.querySelector('small').innerHTML = '每周 3 次 · 本周 3/3 ✓';
+    document.getElementById('habitCount').textContent = '3/4';
+    var todo = document.getElementById('todoPaint');
+    todo.classList.add('done');
+    var box = todo.querySelector('.box');
+    box.classList.add('yes'); box.textContent = '✓';
+    document.getElementById('toolslot').innerHTML =
+      '<div class="msg toolok">✓ 已打卡「画画」· 已勾选「画一幅水彩小稿」· 🎨绘画10次 → 70%</div>' +
+      '<div class="msg ai">搞定！🎨绘画10次 进度到 70% 了。今天这幅画如果想留一句话，我帮你记进小记。</div>';
+  }
+</script>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

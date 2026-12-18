@@ -1,0 +1,6 @@
+- insert:
+  - id: workasis-tools
+    name: "@workasis/dsh-tools"
+    config:
+      callbackUrl: !!js process.env.AGENT_TOOLS_URL
+      secret: !!js process.env.DSH_INTERNAL_SECRET

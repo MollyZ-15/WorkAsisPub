@@ -1,0 +1,24 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+/vault/
+/data/
+.env.local
+.env
+.env.selfhost
+.env.cftunnel
+/.claude/
+/.idea/
+/openspec/
+/.opencode/
+/.vault-e2e-app-*/
+.DS_Store
+.superpowers/
+/.agents/
+
+# Playwright MCP 日志(曾污染 Tailwind 扫描)
+.playwright-mcp/
+
+# 旧构建备份(同样会污染 Tailwind 扫描)
+.next-old/

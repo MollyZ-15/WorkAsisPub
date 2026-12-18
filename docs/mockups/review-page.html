@@ -1,0 +1,154 @@
+<title>WorkAsis 复盘页</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #0D9488; --teal-soft: #CCFBF1;
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --teal: #2DD4BF; --teal-soft: #13403A;
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --teal: #2DD4BF; --teal-soft: #13403A;
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.7;
+  }
+  .caption { max-width: 900px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .wrap { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 260px; gap: 24px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 24px 28px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .r-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .r-head .t { font-size: 20px; font-weight: 800; }
+  .r-head .t small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 3px; }
+  .badge { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 12px; background: var(--amber-soft, #FEF3C7); color: #B45309; }
+  .badge.ai { background: var(--violet-soft); color: var(--violet-strong); }
+
+  .r-actions { display: flex; gap: 8px; margin: 14px 0 20px; }
+  .btn { background: var(--violet); color: #fff; border: none; border-radius: 12px; font-size: 13px; font-weight: 600; padding: 8px 18px; cursor: pointer; }
+  .btn.ghost { background: var(--muted); color: var(--violet-strong); font-weight: 500; }
+
+  /* editor look */
+  .doc { font-size: 14px; }
+  .doc h2 { font-size: 15px; margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .doc h2 .auto-tag { font-size: 10px; font-weight: 600; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 1px 8px; }
+  .doc h2 .edit-tag { font-size: 10px; font-weight: 600; color: var(--teal); background: var(--teal-soft); border-radius: 999px; padding: 1px 8px; }
+  .doc p { margin: 6px 0; }
+  .autofill {
+    background: var(--violet-faint); border-radius: 10px; padding: 10px 14px;
+    font-size: 13px;
+  }
+  .autofill .row { display: flex; justify-content: space-between; padding: 3px 0; }
+  .autofill .row b { font-variant-numeric: tabular-nums; color: var(--violet-strong); }
+  .draft { border-left: 3px solid var(--violet); padding: 2px 0 2px 14px; color: var(--ink); }
+  .editable {
+    border: 1px dashed var(--line); border-radius: 10px; padding: 10px 14px;
+    background: var(--muted); min-height: 20px; font-size: 13.5px;
+  }
+  .editable .ph { color: var(--muted-ink); }
+
+  /* history sidebar */
+  .his-item { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; font-size: 12.5px; text-decoration: none; color: var(--ink); }
+  .his-item .ht { font-weight: 700; }
+  .his-item .hm { font-size: 11px; color: var(--muted-ink); margin-top: 2px; }
+  .his-item.now { border-color: var(--violet); }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 12px; }
+</style>
+
+<div class="caption">
+  <b>复盘页 mockup</b> —— Agent 已按模板生成初稿：<b>数据区自动填</b>（紫底），<b>AI 预写文字</b>（左边紫条），虚线框是<b>可直接编辑</b>的区域。确认后保存落 vault 周笔记；模板本身也在 vault 可改。
+</div>
+
+<div class="wrap">
+  <!-- 复盘编辑器 -->
+  <div class="card">
+    <div class="r-head">
+      <div class="t">9月W2周复盘<small>9/7 – 9/13 · 保存至 Plans/2026-09-W2.md 复盘区</small></div>
+      <span class="badge ai"><i data-lucide="sparkles"></i> AI 初稿 · 待你确认</span>
+    </div>
+    <div class="r-actions">
+      <button class="btn">确认保存</button>
+      <button class="btn ghost">↻ 让 AI 重写</button>
+      <button class="btn ghost">改模板</button>
+    </div>
+
+    <div class="doc">
+      <h2><i data-lucide="sparkles"></i> 本周高光时刻 <span class="auto-tag">AI 预写 · 可改</span></h2>
+      <p class="draft">阅读目标提前四个月达成，是今年第一个 100% 的年度目标。画画恢复到每周 3 次且连续 5 周达标。周三你说"原型终于跑通了"——WorkAsis 从想法变成了设计稿。</p>
+
+      <h2><i data-lucide="trending-up"></i> 数据分析 <span class="auto-tag">自动填</span></h2>
+      <div class="autofill">
+        <div class="row"><span>打卡达成</span><b>运动 5/7 · 阅读 7/7 · 画画 3/3 <i data-lucide="check"></i> · 冥想 3/7</b></div>
+        <div class="row"><span>计划完成</span><b>周计划 5/6 · 月进度 42% → 58%</b></div>
+        <div class="row"><span>理财 · 公共池（Fire）</span><b>新增投入 1,200 · 本月 +2,180（+1.5%）· 累计 +12,400</b></div>
+        <div class="row"><span>理财 · 个人池（Fire）</span><b>新增投入 800 · 本月 +1,060（+0.9%）· 累计 +6,250</b></div>
+        <div class="row"><span>消费（iCost）</span><b>本周支出 1,860 · 餐饮 42% · 大额：猫粮 399</b></div>
+        <div class="row"><span>心情均值</span><b>7.2 / 10（↑ 0.5）</b></div>
+      </div>
+
+      <h2><i data-lucide="target"></i> 本周总结 · 按目标分类 <span class="auto-tag">AI 预写 · 可改</span></h2>
+      <p class="draft"><b>自我提升</b>：阅读 10 本目标达成 🎉；画画连续 5 周达标，强度分 64 稳步上升。冥想只完成 3/7，建议挪到早上。</p>
+      <p class="draft"><b>攒钱大法</b>：公共池新增投入 1,200，本月 +2,180（+1.5%），累计 +12,400，纳指仓位达标；个人池新增 800，本月 +1,060（+0.9%），累计 +6,250，红利仓位略低可下周补。两池独立运行，互不挪用。消费侧：本周支出 1,860，餐饮占 42% 偏高（主要为两次聚餐），猫粮 399 属计划内。</p>
+      <p class="draft"><b>快乐生活</b>：旅行目标还没拆任务——下周建议把"定机酒"排进日程。</p>
+
+      <h2><i data-lucide="mail"></i> 下周寄语 <span class="auto-tag">AI 预写 · 可改</span></h2>
+      <p class="draft">你已经在最重要的两件事上建立了节奏：读和画。下周不用加码，守住节奏就好。记得给妈妈打电话。</p>
+    </div>
+
+    <div class="tip">模板在 vault 的 <b>Templates/周复盘模板.md</b>（高光时刻 / 数据分析 / 按目标分类总结 / 寄语 四节）。理财段数据来自你的 Fire 实例（只读汇总接口 + token），生成复盘时自动拉取。</div>
+  </div>
+
+  <!-- 历史复盘 -->
+  <div>
+    <div class="card">
+      <h3>历史复盘</h3>
+      <a class="his-item now" href="#"><div class="ht">9月W2周复盘</div><div class="hm"><i data-lucide="sparkles"></i> AI 初稿 · 待确认</div></a>
+      <a class="his-item" href="#"><div class="ht">8月 月复盘</div><div class="hm">已完成 · 9/1</div></a>
+      <a class="his-item" href="#"><div class="ht">9月W1周复盘</div><div class="hm">已完成 · 9/6</div></a>
+      <a class="his-item" href="#"><div class="ht">8月W5周复盘</div><div class="hm">已完成 · 8/30</div></a>
+      <a class="his-item" href="#"><div class="ht">7月 月复盘</div><div class="hm">已完成 · 8/1</div></a>
+    </div>
+  </div>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

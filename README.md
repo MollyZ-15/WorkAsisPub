@@ -1,0 +1,188 @@
+# WorkAsis
+
+个人管理 + 工作管理的工作台。把**目标、计划、习惯打卡和每日行动**收进同一个「任务书」，数据存在你自己的一个 Markdown 目录里。
+
+本地运行、本地优先、界面中文。可以完全离线跑，也可以按需接几个外部数据源（微信读书、不背单词、苹果日历等）。
+
+---
+
+## 它解决什么
+
+待办清单管不了「今年攒够 80 万」这种目标，习惯 App 又管不了今天具体要做的事。WorkAsis 把两者接在一起：
+
+- **任务书**——一个目标可以靠任务分解推进、也可以靠重复行动推进，打通在同一个工作空间里，不至于目标在一个 App、打卡在另一个 App。
+- **数据归你**——所有内容落在你自己的一个 Markdown 目录（**vault**）里，纯文本、可 git、可直接用 Obsidian 打开。除 vault 外只有一个 SQLite 索引库，删掉可自动重建。
+- **可选 AI**——接一个本地 agent 运行时（dsh）做复盘生成、鼓励语、工具调用；不配也能完整使用。
+
+## 功能
+
+### 生活模式（Life）
+
+| 页面 | 路径 | 说明 |
+| --- | --- | --- |
+| 仪表盘 | `/` | 今日概览：今日行动、最近打卡、临近 DDL、成就与旅行卡片 |
+| 任务书 | `/taskbook` | 目标 / 计划 / 习惯的统一工作空间，含日视图 |
+| ├ 目标 | `/goals`、`/goals/:title` | 目标分解、进度、贡献来源、随记 |
+| ├ 计划 | `/plans` | 为任务排执行日期（精度到天） |
+| └ 习惯 | `/habits`、`/habits/:name` | 打卡日历、连击、数量型与次数型行动 |
+| 时光轴 | `/timeline` | 日 / 周 / 月 / 年四个尺度的回看 |
+| ├ 日记 | `/diary` | 按天记录，支持模板与图片附件 |
+| └ 复盘 | `/review` | 周 / 月 / 年复盘，可套模板、可 AI 生成草稿 |
+| 成就墙 | `/achievements` | 里程碑与成就，含**旅行足迹地图** |
+| 画册 | `/gallery` | 图片合集 |
+| 图书馆 | `/library`、`/library/:title` | 书与读后感的书架 |
+| 设置 | `/settings` | 个人资料、外部数据源、AI、提醒、vault 位置 |
+
+### 工作模式（Work）
+
+生活模式并列的第二主模式，由地址承载（`/work` 及子路径）。工作域**没有独立的模型**——任务书、目标、仪表盘、时光轴、成就墙与生活域是同一套组件与引擎，只是存储根不同（Life → `Personal/`，Work → `Work/`）。
+
+| 页面 | 路径 | 说明 |
+| --- | --- | --- |
+| 工作台 | `/work` | 工作域仪表盘 |
+| 任务书 | `/work/taskbook` | 目标 / 计划 |
+| ├ 目标 | `/work/goals` | 工作目标 |
+| └ 项目 | `/work/projects` | 项目视图 |
+| 时光轴 | `/work/timeline` | 周 / 月 / 年复盘（工作域没有日记） |
+| 成就墙 | `/work/achievements` | 工作成就 |
+| 设置 | `/work/settings` | 与生活域同一份内容 |
+
+两个域的 AI 上下文严格隔离：工作域不读生活数据与生活规则，反之亦然。
+
+### 外部数据源（全部可选）
+
+在「设置 → 外部数据源」里配置，不配的源标记为「未配置」并跳过，不阻塞其他功能。
+
+| 数据源 | 用途 |
+| --- | --- |
+| 微信读书 | 划线、阅读进度、自动读完 |
+| 不背单词（BBDC） | 学习记录，只读 |
+| 训记 | 健身训练记录，当天有训练即自动打卡 |
+| 苹果日历 | CalDAV 事件同步：导入事件，计划里可建 / 删事件（提醒事项同步已废弃） |
+
+### AI 助手
+
+- AI 功能总开关**默认关闭**，在「设置 → AI」里打开。所有 AI 消费方都有降级路径（套模板、手写、直接跳过），关掉不影响其他功能。
+- 缺省后端是 **mock**：只做流式回显，不接真实模型——用来先把界面跑起来。
+- 设 `AGENT_BACKEND=dsh` 并另起 `npm run dev:dsh` 可接真实的 **dsh** 运行时（`@deepseek-ai/dsh`），以 iframe 嵌入，经认证代理与 Next 的登录态打通；`server/dsh-plugin` 提供工具调用。
+
+## 技术栈
+
+- **Next.js 16**（App Router，`NEXT_DISABLE_TURBOPACK=1`）+ **React 19** + **TypeScript**
+- **Tailwind CSS 4**，**CodeMirror** 6 做 Markdown 编辑
+- **better-sqlite3** 存索引与设置、**SWR** 取数
+- **next-auth** v5（单用户，密码或免登录）
+- **Vitest** 测试
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- **Node.js 24**
+- npm
+
+### 步骤
+
+```bash
+npm install
+npm run dev
+```
+
+打开 http://localhost:3000。**不需要任何配置**：默认免登录，首次访问自动在 `./vault` 建立数据目录、在 `./data` 建立索引库。
+
+想加密码（比如要暴露到局域网）就在 `.env.local` 里填 bcrypt 哈希和会话密钥：
+
+```bash
+node -e "import('bcryptjs').then(m=>m.default.hash(process.argv[1],10).then(console.log))" 你的密码
+```
+
+```bash
+AUTH_SECRET=            # openssl rand -base64 32 生成
+AUTH_PASSWORD_HASH=     # 上面命令的输出
+```
+
+> ⚠️ **转义陷阱**：`.env.local` 走 Next 的 dotenv-expand，上面生成的哈希里每个 `$` 都要写成 `\$`，否则哈希会被当成变量展开、登录永远失败。
+
+### 配置详解
+
+所有环境变量都可选，`.env.example` 里有逐项注释。要点：
+
+- **外部数据源优先在界面里配**：写进 `app.db`，立即生效。解析顺序统一为 **DB > env > 缺省**，所以界面里填的会盖过 `.env.local` 里的同名变量。
+- **vault 想放别处**：在「设置 → 数据」里改，或设 `VAULT_PATH`。
+
+---
+
+## 数据与 vault
+
+一切都是 Markdown。vault 是一个普通目录，可以直接用 Obsidian 打开、用 git 版本管理、放进 iCloud 或 Syncthing 文件夹做多端同步。
+
+```
+vault/
+├── Personal/              # 生活域数据根
+│   ├── Goals/             # 目标（frontmatter 声明来源与指标）
+│   ├── Plans/             # 计划
+│   ├── Reviews/           # 复盘
+│   ├── Library/           # 图书馆
+│   ├── Travel/            # 旅行足迹
+│   ├── Achievements/      # 成就
+│   ├── Attachments/       # 附件
+│   ├── taskbook.json      # 任务书设置
+│   ├── habits.json        # 习惯定义
+│   └── quantities.json    # 数量型行动定义
+├── Work/                  # 工作域数据根（另有 wiki/、raw/ 等文档结构）
+├── Daily/<年>/<月>/       # 每日记录
+├── Templates/             # 日记 / 周 / 月 / 年复盘模板
+└── .workasis/             # 应用状态（AI 配置等）
+```
+
+规则：
+
+- **改 vault 里的文件是安全的**——它才是事实来源，索引库只是缓存。
+- 索引库（`DATABASE_PATH`，缺省 `data/index.db`）**可随时删除**，下次访问自动重建。
+- 应用数据库（`app.db`，放首页称呼、外部源凭据、AI 会话）**不可重建**，备份要带上它。
+
+## 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 开发服务器（:3000） |
+| `npm run dev:dsh` | 另起 dsh agent 运行时（配合 `AGENT_BACKEND=dsh`） |
+| `npm run build` | 生产构建 |
+| `npm start` | 跑生产构建 |
+| `npm test` | 跑全部测试（Vitest） |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run migrate:vault` | vault 格式迁移 |
+
+## 测试
+
+```bash
+npm test          # 全部
+npx vitest run tests/taskbook   # 单目录
+```
+
+## 部署到其他机器
+
+本项目按本地运行设计。要跑在别的机器上，`npm run build && npm start` 即可（Node 24）；把 `vault/` 与 `data/` 目录一并带上就是你的全部数据。对外暴露前记得配置密码（见「快速开始」）。
+
+## 源码结构
+
+```
+app/          路由（页面 + API），(main) 是带侧栏的主布局
+components/   按功能分组的 UI（dashboard / taskbook / goals / habits / ...）
+lib/          领域逻辑，按功能分子目录（vault / taskbook / goals / habits /
+              review / library / travel / agent / weread / bbdc /
+              caldav / xunji / settings / stats ...）
+server/       dsh agent 运行时、认证代理、策略与插件
+scripts/      迁移与维护辅助脚本
+tests/        Vitest 测试，镜像 lib/ 结构
+docs/         设计文档、调研、ADR
+```
+
+`docs/adr/` 记架构决策。
+
+## 许可
+
+MIT。

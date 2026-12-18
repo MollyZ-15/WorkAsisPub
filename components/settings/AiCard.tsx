@@ -1,0 +1,188 @@
+"use client";
+
+import { useState } from "react";
+import useSWR from "swr";
+import type { AIRuntimeState } from "@/lib/agent/ai-runtime";
+
+interface AiState {
+  enabled: boolean;
+}
+interface Health {
+  ok: boolean;
+  provider?: string;
+  model?: string;
+  failures: string[];
+}
+interface AiConfig {
+  ready: boolean;
+  runtime?: AIRuntimeState;
+}
+
+const jsonFetcher = async <T,>(url: string): Promise<T> => {
+  const res = await fetch(url);
+  const body = (await res.json()) as T;
+  return body;
+};
+
+function runtimeLabel(runtime: AIRuntimeState): string {
+  switch (runtime.status) {
+    case "off": return "未启用";
+    case "external": return runtime.healthy ? "外部模式(健康)" : "外部模式(代理不可达)";
+    case "stopped": return "未运行";
+    case "starting": return `启动中:${runtime.stage}`;
+    case "ready": return `运行中(PID ${runtime.pid})`;
+    case "dead": return "异常,已停止自动重试";
+    case "blocked": return "异常:端口被占用";
+  }
+}
+
+/**
+ * AI(dsh)设置卡片:全局开关(默认关)、显式连接测试、撤销全部连接。
+ * 模型与凭据由 dsh 原生设置管理(浮窗内的官方设置页),
+ * 这里只控制「是否允许执行」与连接健康。
+ * 「运行时」区块展示本机 dsh 进程状态;启动失败时给出原因、日志尾部与手动重试。
+ */
+export default function AiCard() {
+  const { data, mutate } = useSWR<AiState>("/api/settings/ai", jsonFetcher);
+  const { data: config, mutate: mutateConfig } = useSWR<AiConfig>("/api/ai/config", jsonFetcher, {
+    refreshInterval: 15000,
+  });
+  const [busy, setBusy] = useState(false);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [revoked, setRevoked] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  const enabled = data?.enabled ?? false;
+  const runtime = config?.runtime;
+
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await fetch("/api/settings/ai", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: !enabled }),
+      });
+      await Promise.all([mutate(), mutateConfig()]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryRuntime = async () => {
+    setRetrying(true);
+    try {
+      await fetch("/api/ai/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retry: true }),
+      });
+      await mutateConfig();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const testConnection = async () => {
+    setTesting(true);
+    setHealth(null);
+    try {
+      const res = await fetch("/api/ai/health");
+      setHealth((await res.json()) as Health);
+    } catch {
+      setHealth({ ok: false, failures: ["请求失败"] });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const revoke = async () => {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/settings/ai/revoke", { method: "POST" });
+      if (!response.ok) return;
+      setRevoked(true);
+      setTimeout(() => setRevoked(false), 3000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-bold">AI(dsh)</h2>
+        <span
+          className="flex items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1 text-[11px] font-semibold text-[var(--muted-foreground)]"
+        >
+          <span className={`h-2 w-2 rounded-full ${enabled ? "bg-[#2F9E63]" : "bg-[var(--muted-foreground)]"}`} />
+          {enabled ? "已开启" : "已关闭"}
+        </span>
+      </div>
+      <p className="mt-2 text-[13px] text-[var(--muted-foreground)]">
+        模型与凭据在 AI 浮窗的官方设置页管理。关闭时:手动功能与数据不受影响,
+        设置与连接测试仍可用,新的 AI 执行被全部拦截。
+        撤销全部连接后，所有浏览器需退出并重新登录才能再次访问 AI。
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={busy}
+          className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50"
+        >
+          {enabled ? "关闭 AI" : "开启 AI"}
+        </button>
+        <button
+          type="button"
+          onClick={testConnection}
+          disabled={testing}
+          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[13px] disabled:opacity-50"
+        >
+          {testing ? "测试中…" : "连接测试"}
+        </button>
+        <button
+          type="button"
+          onClick={revoke}
+          disabled={busy}
+          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[13px] text-[#E5484D] disabled:opacity-50"
+        >
+          {revoked ? "已撤销全部连接" : "撤销全部连接"}
+        </button>
+      </div>
+      {health !== null && (
+        <p className={`mt-2 text-[12.5px] ${health.ok ? "text-[#2F9E63]" : "text-[#E5484D]"}`}>
+          {health.ok
+            ? `连接正常:${health.provider}/${health.model}`
+            : `连接异常:${health.failures.join(";") || "provider 未配置或不可路由"}`}</p>
+      )}
+      {enabled && runtime !== undefined && (
+        <div className="mt-3 rounded-lg border border-[var(--border)] p-3 text-[12.5px]">
+          <p>运行时:{runtimeLabel(runtime)}</p>
+          {(runtime.status === "dead" || runtime.status === "blocked") && (
+            <div className="mt-2 space-y-2">
+              <p className="text-[#E5484D]">{runtime.error.message}</p>
+              {runtime.error.detail !== undefined && (
+                <p className="text-[var(--muted-foreground)]">{runtime.error.detail}</p>
+              )}
+              {runtime.error.logTail.length > 0 && (
+                <pre className="max-h-40 overflow-auto rounded bg-[var(--muted)] p-2 text-[11px] leading-relaxed whitespace-pre-wrap">
+                  {runtime.error.logTail.join("\n")}
+                </pre>
+              )}
+              <button
+                type="button"
+                onClick={retryRuntime}
+                disabled={retrying}
+                className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[12px] disabled:opacity-50"
+              >
+                {retrying ? "重试中…" : "重试启动"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

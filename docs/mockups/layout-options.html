@@ -1,0 +1,464 @@
+<title>个人模式首页 · 三方案对比</title>
+<style>
+  :root {
+    --bg: #FAFAFC;
+    --ink: #1E1B2E;
+    --card: #FFFFFF;
+    --violet: #8C7CF0;
+    --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE;
+    --violet-faint: #F3F0FF;
+    --muted: #F5F3FA;
+    --muted-ink: #8E8B9E;
+    --line: #ECE9F4;
+    --teal: #2DD4BF;
+    --amber: #FBBF24;
+    --rose: #FB7185;
+    --frame-shadow: 0 12px 40px rgba(140, 124, 240, 0.12);
+    --card-shadow: 0 4px 20px rgba(140, 124, 240, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E;
+      --ink: #F5F3FA;
+      --card: #1E1C2E;
+      --violet: #A78BFA;
+      --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45;
+      --violet-faint: #241F3D;
+      --muted: #232136;
+      --muted-ink: #9B97AE;
+      --line: #2E2B42;
+      --frame-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E;
+    --ink: #F5F3FA;
+    --card: #1E1C2E;
+    --violet: #A78BFA;
+    --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45;
+    --violet-faint: #241F3D;
+    --muted: #232136;
+    --muted-ink: #9B97AE;
+    --line: #2E2B42;
+    --frame-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    margin: 0;
+    padding: 48px 24px 80px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  header.page { margin-bottom: 40px; max-width: 640px; }
+  .eyebrow {
+    font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--violet); font-weight: 600; margin-bottom: 10px;
+  }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 12px; text-wrap: balance; }
+  .lede { color: var(--muted-ink); font-size: 15px; margin: 0; }
+
+  .options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 40px;
+    align-items: start;
+  }
+  .option { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .option-head { text-align: center; }
+  .option-tag {
+    display: inline-block; font-size: 12px; font-weight: 600;
+    color: var(--violet-strong); background: var(--violet-soft);
+    border-radius: 999px; padding: 3px 12px; margin-bottom: 8px;
+  }
+  .option-head h2 { font-size: 19px; margin: 0 0 6px; }
+  .option-head p { font-size: 13.5px; color: var(--muted-ink); margin: 0; max-width: 300px; }
+
+  /* ---- phone frame ---- */
+  .phone {
+    width: 300px; height: 620px;
+    background: var(--card);
+    border-radius: 36px;
+    border: 1px solid var(--line);
+    box-shadow: var(--frame-shadow);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+  .statusbar {
+    height: 34px; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: var(--muted-ink); flex: none;
+  }
+  .statusbar::before {
+    content: ""; width: 76px; height: 20px; border-radius: 10px;
+    background: var(--muted); position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  }
+  .screen { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 4px 14px 0; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 12px; }
+  .greet { font-size: 16px; font-weight: 700; }
+  .greet small { display: block; font-size: 11px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .modeswitch {
+    display: flex; background: var(--muted); border-radius: 999px; padding: 3px; gap: 2px;
+    font-size: 11px; font-weight: 600;
+  }
+  .modeswitch span { padding: 3px 10px; border-radius: 999px; color: var(--muted-ink); }
+  .modeswitch .on { background: var(--violet); color: #fff; }
+
+  .mod {
+    background: var(--muted); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px;
+  }
+  .mod.lift { background: var(--card); box-shadow: var(--card-shadow); border: 1px solid var(--line); }
+  .mod-title {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .mod-title b { color: var(--violet-strong); font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+  .habits { display: flex; gap: 8px; }
+  .habit {
+    flex: 1; border-radius: 12px; padding: 8px 6px; text-align: center;
+    background: var(--card); border: 1px solid var(--line); font-size: 12px; font-weight: 600;
+  }
+  .habit .ring {
+    width: 30px; height: 30px; border-radius: 50%; margin: 0 auto 5px;
+    display: flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  .habit.done .ring { background: var(--violet); color: #fff; }
+  .habit.todo .ring { border: 2px dashed var(--line); color: var(--muted-ink); }
+  .habit small { display: block; font-weight: 400; font-size: 10px; color: var(--muted-ink); margin-top: 2px; }
+
+  .todo-row { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 13px; }
+  .todo-row + .todo-row { border-top: 1px dashed var(--line); }
+  .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line); flex: none; }
+  .box.yes { background: var(--violet); border-color: var(--violet); color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; }
+  .todo-row .from { margin-left: auto; font-size: 10px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 1px 8px; flex: none; }
+  .todo-row.done span { color: var(--muted-ink); text-decoration: line-through; }
+
+  .note-line { font-size: 13px; color: var(--ink); }
+  .note-line em { font-style: normal; color: var(--violet-strong); }
+  .note-meta { font-size: 10.5px; color: var(--muted-ink); margin-top: 4px; }
+
+  .ai-card {
+    background: linear-gradient(135deg, var(--violet-soft), var(--violet-faint));
+    border-radius: 16px; padding: 12px 14px; margin-bottom: 10px;
+  }
+  .ai-card .who { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; color: var(--violet-strong); margin-bottom: 6px; }
+  .avatar { width: 20px; height: 20px; border-radius: 8px; background: var(--violet); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .ai-card p { font-size: 12.5px; margin: 0; line-height: 1.55; }
+
+  .tabbar {
+    flex: none; display: flex; border-top: 1px solid var(--line); background: var(--card);
+    padding: 8px 4px 14px; font-size: 10px; color: var(--muted-ink);
+  }
+  .tabbar span { flex: 1; text-align: center; padding-top: 18px; position: relative; }
+  .tabbar span::before {
+    content: ""; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+    width: 17px; height: 17px; border-radius: 6px; background: var(--muted);
+  }
+  .tabbar span.on { color: var(--violet-strong); font-weight: 700; }
+  .tabbar span.on::before { background: var(--violet); }
+
+  /* chat styles (option B) */
+  .chat { flex: 1; display: flex; flex-direction: column; gap: 9px; overflow: hidden; padding-bottom: 8px; }
+  .msg { max-width: 86%; border-radius: 15px; padding: 9px 12px; font-size: 12.5px; line-height: 1.55; }
+  .msg.ai { background: var(--muted); border-bottom-left-radius: 5px; align-self: flex-start; }
+  .msg.me { background: var(--violet); color: #fff; border-bottom-right-radius: 5px; align-self: flex-end; }
+  .msg .inline-mod { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; margin-top: 8px; color: var(--ink); }
+  .inline-mod .habits { margin-top: 2px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .chip { font-size: 11px; border: 1px solid var(--violet); color: var(--violet-strong); border-radius: 999px; padding: 3px 10px; background: var(--card); }
+  .inputbar {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    border-top: 1px solid var(--line); padding: 10px 0 16px;
+  }
+  .inputbar .field { flex: 1; background: var(--muted); border-radius: 999px; padding: 8px 14px; font-size: 12px; color: var(--muted-ink); }
+  .inputbar .send { width: 32px; height: 32px; border-radius: 50%; background: var(--violet); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+
+  .fab {
+    position: absolute; right: 16px; bottom: 76px;
+    width: 46px; height: 46px; border-radius: 50%;
+    background: var(--violet); color: #fff; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(140, 124, 240, 0.4);
+  }
+
+  .stats { display: flex; gap: 8px; }
+  .stat { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px; text-align: center; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--violet-strong); }
+  .stat small { font-size: 10px; color: var(--muted-ink); }
+
+  .proscons { width: 300px; font-size: 13px; }
+  .proscons ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+  .proscons li { display: flex; gap: 8px; align-items: baseline; color: var(--ink); }
+  .proscons li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+  .proscons li.pro::before { background: var(--teal); }
+  .proscons li.con::before { background: var(--rose); }
+  .proscons li small { color: var(--muted-ink); }
+
+  .compare { margin-top: 72px; }
+  .compare h2 { font-size: 20px; margin: 0 0 18px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted-ink); font-weight: 600; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .rec { color: var(--violet-strong); font-weight: 700; }
+
+  footer.note { margin-top: 48px; font-size: 12.5px; color: var(--muted-ink); max-width: 640px; }
+</style>
+
+<div class="wrap">
+  <header class="page">
+    <div class="eyebrow">WorkAsis · 个人模式首页</div>
+    <h1>AI 对话与功能模块的三种布局关系</h1>
+    <p class="lede">三个方案都以移动端为主（桌面端为加宽响应式布局），视觉沿用 Fire 的淡紫体系。下面每部"手机"是个人模式打开后的第一屏，数据均为示意。</p>
+  </header>
+
+  <div class="options">
+
+    <!-- ===== 方案 A ===== -->
+    <section class="option">
+      <div class="option-head">
+        <span class="option-tag">方案 A · 推荐</span>
+        <h2>模块为主，AI 是一个页签</h2>
+        <p>首页直接看到打卡、计划、小记；AI 对话在底部第四个页签，随时可去。</p>
+      </div>
+
+      <div class="phone">
+        <div class="statusbar"></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="greet">早上好，Momo<small>9月8日 · 周一 · 连续记录 12 天</small></div>
+            <div class="modeswitch"><span class="on">个人</span><span>工作</span></div>
+          </div>
+
+          <div class="ai-card">
+            <div class="who"><span class="avatar">AI</span>今日鼓励</div>
+            <p>昨天你完成了「月计划」里的 3 项拆解任务，这周的节奏很稳。今天先把画画打卡补上吧。</p>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">今日打卡 <b>2/4</b></div>
+            <div class="habits">
+              <div class="habit done"><span class="ring"><i data-lucide="check"></i></span>运动<small>连续 6 天</small></div>
+              <div class="habit done"><span class="ring"><i data-lucide="check"></i></span>阅读<small>连续 12 天</small></div>
+              <div class="habit todo"><span class="ring">＋</span>画画<small>每周 3 次</small></div>
+              <div class="habit todo"><span class="ring">＋</span>冥想<small>每天</small></div>
+            </div>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">今日计划 <b>来自本周拆解</b></div>
+            <div class="todo-row done"><span class="box yes"><i data-lucide="check"></i></span><span>写完周报复盘</span><span class="from">本周</span></div>
+            <div class="todo-row"><span class="box"></span><span>整理 Obsidian 读书笔记</span><span class="from">本月</span></div>
+            <div class="todo-row"><span class="box"></span><span>给妈妈打电话</span><span class="from">今天</span></div>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">生活小记</div>
+            <div class="note-line">今天最有成就感的事：<em>原型终于跑通了</em></div>
+            <div class="note-meta">感恩：楼下的猫主动蹭了我 · 21:42</div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span class="on">首页</span><span>打卡</span><span>计划</span><span>成就墙</span><span>AI</span>
+        </div>
+      </div>
+
+      <div class="proscons">
+        <ul>
+          <li class="pro">记录路径最短：打开即打卡、即勾选，不靠对话</li>
+          <li class="pro">结构清晰，五个模块各自一页，后续好扩展</li>
+          <li class="pro">AI 鼓励卡放首页顶部，存在感足够但不挡路</li>
+          <li class="con">想让 AI 深度引导写日记时，要切到 AI 页签</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===== 方案 B ===== -->
+    <section class="option">
+      <div class="option-head">
+        <span class="option-tag">方案 B</span>
+        <h2>AI 对话为主，模块嵌在对话里</h2>
+        <p>首页就是聊天；打卡、计划以卡片形式出现在对话流中，可直接点按操作。</p>
+      </div>
+
+      <div class="phone">
+        <div class="statusbar"></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="greet">Momo<small>9月8日 · 周一</small></div>
+            <div class="modeswitch"><span class="on">个人</span><span>工作</span></div>
+          </div>
+
+          <div class="chat">
+            <div class="msg ai">早上好！昨天你连续第 6 天运动了，状态很不错。今天的打卡还差 2 项：</div>
+            <div class="msg ai">
+              <div class="inline-mod">
+                <div class="mod-title">今日打卡 <b>2/4</b></div>
+                <div class="habits">
+                  <div class="habit done"><span class="ring"><i data-lucide="check"></i></span>运动</div>
+                  <div class="habit done"><span class="ring"><i data-lucide="check"></i></span>阅读</div>
+                  <div class="habit todo"><span class="ring">＋</span>画画</div>
+                  <div class="habit todo"><span class="ring">＋</span>冥想</div>
+                </div>
+              </div>
+            </div>
+            <div class="msg me">画画今晚补，先帮我看看今天的计划</div>
+            <div class="msg ai">
+              今天有 3 项，其中「整理 Obsidian 读书笔记」是从 9 月目标拆下来的：
+              <div class="inline-mod">
+                <div class="todo-row done"><span class="box yes"><i data-lucide="check"></i></span><span>写完周报复盘</span></div>
+                <div class="todo-row"><span class="box"></span><span>整理 Obsidian 读书笔记</span></div>
+                <div class="todo-row"><span class="box"></span><span>给妈妈打电话</span></div>
+              </div>
+            </div>
+            <div class="chips"><span class="chip">写今日小记</span><span class="chip">复盘一下本周</span><span class="chip">调整计划</span></div>
+          </div>
+
+          <div class="inputbar">
+            <div class="field">和 AI 说点什么…</div>
+            <div class="send">↑</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="proscons">
+        <ul>
+          <li class="pro">AI 主动性最强：打开就被提醒、被鼓励</li>
+          <li class="pro">对话里直接点打卡/勾选，不用离开聊天</li>
+          <li class="con">卡片实现复杂：每个模块都要做"对话内嵌"版本</li>
+          <li class="con">想看全景（月打卡率、成就墙）时不如专门页面直观</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===== 方案 C ===== -->
+    <section class="option">
+      <div class="option-head">
+        <span class="option-tag">方案 C</span>
+        <h2>聊天页与仪表盘完全分开</h2>
+        <p>两个独立页面；仪表盘顶部有 AI 鼓励卡，右下角悬浮按钮随时唤起聊天。</p>
+      </div>
+
+      <div class="phone">
+        <div class="statusbar"></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="greet">仪表盘<small>9月8日 · 周一</small></div>
+            <div class="modeswitch"><span class="on">个人</span><span>工作</span></div>
+          </div>
+
+          <div class="ai-card">
+            <div class="who"><span class="avatar">AI</span>本周小结</div>
+            <p>本周打卡率 86%，比上周 +12%。「画画」连续两周达标，要不要把它升级为每日习惯？</p>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">9 月打卡率</div>
+            <div class="stats">
+              <div class="stat"><b>92%</b><small>运动</small></div>
+              <div class="stat"><b>100%</b><small>阅读</small></div>
+              <div class="stat"><b>57%</b><small>画画</small></div>
+              <div class="stat"><b>43%</b><small>冥想</small></div>
+            </div>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">成就墙 <b>查看全部 →</b></div>
+            <div class="todo-row"><span class="box yes"><i data-lucide="star"></i></span><span>连续运动 30 天</span><span class="from">8月</span></div>
+            <div class="todo-row"><span class="box yes"><i data-lucide="star"></i></span><span>读完 4 本书</span><span class="from">Q3</span></div>
+          </div>
+
+          <div class="mod lift">
+            <div class="mod-title">今日计划 <b>2/4</b></div>
+            <div class="todo-row done"><span class="box yes"><i data-lucide="check"></i></span><span>写完周报复盘</span></div>
+            <div class="todo-row"><span class="box"></span><span>整理 Obsidian 读书笔记</span></div>
+          </div>
+        </div>
+        <div class="fab"><i data-lucide="sparkles"></i></div>
+        <div class="tabbar">
+          <span class="on">仪表盘</span><span>打卡</span><span>计划</span><span>成就墙</span>
+        </div>
+      </div>
+
+      <div class="proscons">
+        <ul>
+          <li class="pro">数据总览最完整：打卡率、成就墙一眼看全</li>
+          <li class="pro">聊天沉浸式，不被模块打断</li>
+          <li class="con">AI 最被动：不点开聊天就几乎不存在</li>
+          <li class="con">悬浮按钮在手机上容易误触、挡内容</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== 对比表 ===== -->
+  <section class="compare">
+    <h2>横向对比</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>维度</th><th>A · 模块为主</th><th>B · 对话为主</th><th>C · 完全分开</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>快速打卡</td>
+            <td class="rec">一步直达</td>
+            <td>对话里点卡片，也可直达</td>
+            <td>仪表盘勾选，一步直达</td>
+          </tr>
+          <tr>
+            <td>AI 存在感</td>
+            <td>首页鼓励卡 + 独立页签</td>
+            <td class="rec">最强，主动发起话题</td>
+            <td>弱，需主动打开</td>
+          </tr>
+          <tr>
+            <td>数据总览</td>
+            <td>各模块分页查看</td>
+            <td>靠 AI 转述或翻卡片</td>
+            <td class="rec">一屏看全</td>
+          </tr>
+          <tr>
+            <td>开发量</td>
+            <td class="rec">最小：模块 + 一个聊天页</td>
+            <td>最大：每模块要做对话内嵌版</td>
+            <td>中：模块 + 聊天页 + 悬浮入口</td>
+          </tr>
+          <tr>
+            <td>后续扩展（工作模式）</td>
+            <td class="rec">模式切换换整组页签，干净</td>
+            <td>对话内嵌卡片要按模式重排</td>
+            <td>两套仪表盘，边界清楚但重复</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="note">
+    我的建议是 <b>方案 A</b>：你要的核心是"记录 + 被鼓励"，模块首页让记录零门槛，AI 鼓励卡保证温度，聊天页签承载深度对话；同时开发量最小，也最方便之后接入工作模式。方案 B 的"对话内嵌卡片"可以作为二期增强——先把 A 做扎实，再让 AI 能把卡片推进对话里。
+  </footer>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

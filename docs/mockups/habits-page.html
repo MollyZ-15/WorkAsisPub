@@ -1,0 +1,311 @@
+<title>WorkAsis 打卡页</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #2DD4BF; --amber: #FBBF24; --rose: #FB7185;
+    --shadow-card: 0 4px 20px rgba(140,124,240,0.06);
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --shadow-card: 0 4px 20px rgba(0,0,0,0.25);
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1400px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .panels { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1100px) { .panels { grid-template-columns: 1fr; } }
+  .panel-label { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--violet-strong); text-transform: uppercase; margin-bottom: 10px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .page-head .t { font-size: 19px; font-weight: 800; }
+  .page-head .t small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .btn {
+    background: var(--violet); color: #fff; border: none; border-radius: 12px;
+    font-size: 13px; font-weight: 600; padding: 8px 16px; cursor: pointer;
+  }
+  .btn.ghost { background: var(--muted); color: var(--violet-strong); }
+
+  /* habit list cards */
+  .hcard {
+    border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px;
+    display: flex; flex-direction: column; gap: 7px; background: var(--card);
+    margin-bottom: 10px;
+  }
+  .hcard.todo { background: var(--muted); }
+  .hcard .h-top { display: flex; align-items: center; gap: 9px; }
+  .hcard .h-icon { font-size: 17px; }
+  .hcard .h-name { font-weight: 700; font-size: 14px; }
+  .hcard .h-freq { font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 1px 8px; }
+  .hcard .ring {
+    margin-left: auto; width: 32px; height: 32px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer;
+  }
+  .hcard.done .ring { background: var(--violet); color: #fff; }
+  .hcard.todo .ring { border: 2px dashed var(--line); color: var(--muted-ink); background: var(--card); }
+  .hcard .h-stats { display: flex; gap: 10px; font-size: 11px; color: var(--muted-ink); }
+  .hcard .h-stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .hcard .h-goal { font-size: 11px; color: var(--violet-strong); }
+  .hcard .h-note { font-size: 11.5px; color: var(--muted-ink); background: var(--muted); border-radius: 8px; padding: 4px 9px; }
+  .hcard.todo .h-note { background: var(--card); }
+  .weekdots { display: flex; gap: 4px; }
+  .weekdots span { width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); }
+  .weekdots span.y { background: var(--violet); border-color: var(--violet); }
+
+  /* detail */
+  .d-head { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+  .d-head .d-icon { font-size: 22px; }
+  .d-head .d-name { font-size: 17px; font-weight: 800; }
+  .d-head .h-freq { font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 2px 9px; }
+
+  .tabs { display: flex; gap: 4px; background: var(--muted); border-radius: 10px; padding: 3px; width: fit-content; margin-bottom: 12px; }
+  .tabs span { font-size: 12px; font-weight: 600; padding: 4px 13px; border-radius: 8px; color: var(--muted-ink); }
+  .tabs span.on { background: var(--card); color: var(--violet-strong); box-shadow: var(--shadow-card); }
+
+  .stat-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .stat { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 9px 4px; text-align: center; }
+  .stat b { display: block; font-size: 17px; color: var(--violet-strong); font-variant-numeric: tabular-nums; }
+  .stat small { font-size: 10px; color: var(--muted-ink); }
+
+  /* compact github-style month calendar */
+  .cal { display: grid; grid-template-columns: repeat(7, 18px); gap: 4px; justify-content: start; margin-bottom: 4px; }
+  .cal span { width: 18px; height: 18px; border-radius: 5px; background: var(--muted); font-size: 0; }
+  .cal span.l1 { background: var(--violet-soft); }
+  .cal span.l2 { background: var(--violet); }
+  .cal span.today { outline: 2px solid var(--violet-strong); outline-offset: 1px; }
+  .cal span.backfill { cursor: pointer; }
+  .cal span.backfill:hover { outline: 2px dashed var(--violet); outline-offset: 1px; }
+  .cal-head { display: grid; grid-template-columns: repeat(7, 18px); gap: 4px; font-size: 9.5px; color: var(--muted-ink); text-align: center; margin-bottom: 5px; }
+  .hm-label { font-size: 10.5px; color: var(--muted-ink); margin: 6px 0 14px; }
+
+  /* weekly strip for freq habits */
+  .weekstrip { display: flex; gap: 5px; margin-bottom: 6px; }
+  .wk {
+    flex: 1; border-radius: 8px; padding: 6px 2px; text-align: center;
+    background: var(--muted); font-size: 9.5px; color: var(--muted-ink);
+  }
+  .wk b { display: block; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .wk.met { background: var(--violet-soft); }
+  .wk.met b { color: var(--violet-strong); }
+  .wk.now { outline: 2px solid var(--violet); outline-offset: 1px; }
+
+  .strength { margin-bottom: 14px; }
+  .strength svg { display: block; width: 100%; height: 48px; }
+
+  .log { font-size: 12px; }
+  .log-row { display: flex; gap: 10px; padding: 5px 0; border-top: 1px dashed var(--line); }
+  .log-row .d { color: var(--muted-ink); font-variant-numeric: tabular-nums; flex: none; width: 72px; }
+  .log-row .back { margin-left: auto; color: var(--violet-strong); font-size: 11px; }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+  .tip b { color: var(--ink); }
+</style>
+
+<div class="caption">
+  <b>打卡页 mockup v2</b> —— 热力图改为 GitHub 式紧凑小格（18px，灰格可点补卡）。对比看两个详情：<b>每天型（运动）</b>按"连续天数"统计；<b>每周3次（画画）</b>按"连续达标周数 + 本周进度"统计，不再有按天 streak——凑够次数即可，哪天做都行。
+</div>
+
+<div class="panels">
+  <!-- ===== 列表页 ===== -->
+  <section>
+    <div class="panel-label">列表页</div>
+    <div class="card">
+      <div class="page-head">
+        <div class="t">打卡<small>今天 2/4 · 本月平均达成 74%</small></div>
+        <button class="btn">＋ 新习惯</button>
+      </div>
+
+      <div class="hcard todo">
+        <div class="h-top"><span class="h-icon"><i data-lucide="palette"></i></span><span class="h-name">画画</span><span class="h-freq">每周3次</span><span class="ring">＋</span></div>
+        <div class="weekdots"><span class="y"></span><span></span><span class="y"></span><span></span><span></span><span></span><span></span></div>
+        <div class="h-stats"><span>本周 <b>2/3</b> · 还差 1 次</span><span>连续达标 <b>5</b> 周</span></div>
+        <div class="h-goal">→ <i data-lucide="palette"></i> 绘画10次 · 70%</div>
+      </div>
+
+      <div class="hcard todo">
+        <div class="h-top"><span class="h-icon"><i data-lucide="flower-2"></i></span><span class="h-name">冥想</span><span class="h-freq">每天</span><span class="ring">＋</span></div>
+        <div class="weekdots"><span></span><span class="y"></span><span></span><span></span><span class="y"></span><span></span><span></span></div>
+        <div class="h-stats"><span>连续 <b>0</b> 天</span><span>月 <b>43%</b></span></div>
+      </div>
+
+      <div class="hcard done">
+        <div class="h-top"><span class="h-icon"><i data-lucide="dumbbell"></i></span><span class="h-name">运动</span><span class="h-freq">每天</span><span class="ring"><i data-lucide="check"></i></span></div>
+        <div class="weekdots"><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span></div>
+        <div class="h-stats"><span>连续 <b>6</b> 天</span><span>月 <b>92%</b></span></div>
+        <div class="h-goal">→ 🚴 运动72次 · 41%</div>
+        <div class="h-note"><i data-lucide="message-circle"></i> 今天练背 + 爬坡 20min</div>
+      </div>
+
+      <div class="hcard done">
+        <div class="h-top"><span class="h-icon"><i data-lucide="book-open"></i></span><span class="h-name">阅读</span><span class="h-freq">每天</span><span class="ring"><i data-lucide="check"></i></span></div>
+        <div class="weekdots"><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span></div>
+        <div class="h-stats"><span>连续 <b>12</b> 天</span><span>月 <b>100%</b></span></div>
+        <div class="h-note"><i data-lucide="message-circle"></i> 《设计与生活》第 3 章</div>
+      </div>
+
+      <div class="tip"><b>频次型习惯不断 streak</b>：每周3次只看"本周凑够没"，哪天做都可以；streak 按连续达标周数算（借鉴 Streaks/Habitify）。</div>
+    </div>
+  </section>
+
+  <!-- ===== 详情：每天型 ===== -->
+  <section>
+    <div class="panel-label">详情 · 运动（每天）</div>
+    <div class="card">
+      <div class="d-head">
+        <span class="d-icon"><i data-lucide="dumbbell"></i></span><span class="d-name">运动</span><span class="h-freq">每天</span>
+        <span style="flex:1"></span>
+        <button class="btn ghost">编辑</button>
+      </div>
+
+      <div class="tabs"><span class="on">月</span><span>季</span><span>年</span></div>
+
+      <div class="stat-row">
+        <div class="stat"><b>92%</b><small>打卡率</small></div>
+        <div class="stat"><b>6 天</b><small>当前连续</small></div>
+        <div class="stat"><b>30 天</b><small>最长连续</small></div>
+        <div class="stat"><b>87</b><small>本年累计</small></div>
+      </div>
+
+      <h3>9月 · 点灰格补卡</h3>
+      <div class="cal-head"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="cal">
+        <span class="l2"></span><span class="l2"></span><span class="l2"></span><span class="l2"></span><span class="l1"></span><span class="l2"></span><span class="l2"></span>
+        <span class="l2 today"></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span>
+        <span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span><span class="backfill"></span>
+        <span class="backfill"></span><span class="backfill"></span>
+      </div>
+      <div class="hm-label">深紫=完成 · 今天 8 日（描边）</div>
+
+      <h3>强度分 <b>78 ↑</b></h3>
+      <div class="strength">
+        <svg viewBox="0 0 300 48" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" y1="12" x2="300" y2="12" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <line x1="0" y1="24" x2="300" y2="24" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <line x1="0" y1="36" x2="300" y2="36" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <polyline fill="none" stroke="var(--violet)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+            points="4,38 34,34 64,29 94,25 124,22 154,19 184,21 214,15 244,12 274,10 296,8"/>
+          <circle cx="296" cy="8" r="3.5" fill="var(--violet)"/>
+        </svg>
+      </div>
+
+      <h3>打卡瞬间</h3>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <div style="flex:1;aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,#a8c8ec,#8C7CF0);display:flex;align-items:center;justify-content:center;font-size:20px"><i data-lucide="dumbbell"></i></div>
+        <div style="flex:1;aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,#f5c98a,#e8876b);display:flex;align-items:center;justify-content:center;font-size:20px"><i data-lucide="dumbbell"></i></div>
+        <div style="flex:1;aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,#9fd8c9,#5aa88f);display:flex;align-items:center;justify-content:center;font-size:20px"><i data-lucide="flower-2"></i></div>
+        <div style="flex:1;aspect-ratio:1;border-radius:10px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted-ink);font-size:18px">＋</div>
+      </div>
+
+      <h3>最近打卡</h3>
+      <div class="log">
+        <div class="log-row"><span class="d">09-08 今天</span><span>练背 + 爬坡 20min <i data-lucide="camera"></i></span></div>
+        <div class="log-row"><span class="d">09-07</span><span>晨跑 5km · Apple Watch 自动记录 <i data-lucide="camera"></i></span></div>
+        <div class="log-row"><span class="d">09-05</span><span style="color:var(--muted-ink)">—</span><span class="back">补卡</span></div>
+      </div>
+      <div class="tip"> webhook 自动打卡示例：Health Auto Export 推送 → 步数 12,480 &gt; 10,000 → 自动打卡「运动」，备注写入运动类型与时长。</div>
+    </div>
+  </section>
+
+  <!-- ===== 详情：频次型 ===== -->
+  <section>
+    <div class="panel-label">详情 · 画画（每周3次）</div>
+    <div class="card">
+      <div class="d-head">
+        <span class="d-icon"><i data-lucide="palette"></i></span><span class="d-name">画画</span><span class="h-freq">每周3次</span>
+        <span style="flex:1"></span>
+        <button class="btn ghost">编辑</button>
+      </div>
+
+      <div class="tabs"><span class="on">月</span><span>季</span><span>年</span></div>
+
+      <div class="stat-row">
+        <div class="stat"><b>5 周</b><small>连续达标</small></div>
+        <div class="stat"><b>2/3</b><small>本周进度</small></div>
+        <div class="stat"><b>83%</b><small>周达标率</small></div>
+        <div class="stat"><b>23</b><small>本年累计</small></div>
+      </div>
+
+      <h3>本周 · 还差 1 次就达标</h3>
+      <div class="weekdots" style="margin-bottom:14px">
+        <span class="y" style="width:22px;height:22px"></span><span style="width:22px;height:22px"></span><span class="y" style="width:22px;height:22px"></span><span style="width:22px;height:22px"></span><span style="width:22px;height:22px"></span><span style="width:22px;height:22px"></span><span style="width:22px;height:22px"></span>
+      </div>
+
+      <h3>近 8 周达标情况</h3>
+      <div class="weekstrip">
+        <div class="wk met"><b>3/3</b>8月W1</div>
+        <div class="wk met"><b>4/3</b>8月W2</div>
+        <div class="wk"><b>2/3</b>8月W3</div>
+        <div class="wk met"><b>3/3</b>8月W4</div>
+        <div class="wk met"><b>3/3</b>8月W5</div>
+        <div class="wk met"><b>3/3</b>9月W1</div>
+        <div class="wk met"><b>5/3</b>9月W2</div>
+        <div class="wk met now"><b>2/3</b>本周</div>
+      </div>
+      <div class="hm-label">紫底=达标周 · 8月W3 断了但强度分只缓降</div>
+
+      <h3>强度分 <b>64 ↑</b></h3>
+      <div class="strength">
+        <svg viewBox="0 0 300 48" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" y1="12" x2="300" y2="12" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <line x1="0" y1="24" x2="300" y2="24" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <line x1="0" y1="36" x2="300" y2="36" stroke="var(--line)" stroke-dasharray="3 4"/>
+          <polyline fill="none" stroke="var(--violet)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+            points="4,36 34,28 64,22 94,34 124,28 154,22 184,18 214,14 244,16 274,12 296,10"/>
+          <circle cx="296" cy="10" r="3.5" fill="var(--violet)"/>
+        </svg>
+      </div>
+
+      <h3>最近打卡</h3>
+      <div class="log">
+        <div class="log-row"><span class="d">09-07</span><span>水彩小稿·海边</span></div>
+        <div class="log-row"><span class="d">09-03</span><span>速写 2 幅</span></div>
+        <div class="log-row"><span class="d">08-30</span><span style="color:var(--muted-ink)">—</span><span class="back">补卡</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

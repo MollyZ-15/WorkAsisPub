@@ -1,0 +1,198 @@
+<title>WorkAsis 成就墙</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #0D9488; --teal-soft: #CCFBF1;
+    --amber: #B45309; --amber-soft: #FEF3C7;
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --teal: #2DD4BF; --teal-soft: #13403A;
+      --amber: #FBBF24; --amber-soft: #3D3218;
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --teal: #2DD4BF; --teal-soft: #13403A;
+    --amber: #FBBF24; --amber-soft: #3D3218;
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1100px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px; margin-bottom: 20px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .p-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+  .p-head .t { font-size: 20px; font-weight: 800; }
+  .p-head .t small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters span { font-size: 12px; font-weight: 600; padding: 4px 13px; border-radius: 999px; color: var(--muted-ink); background: var(--muted); cursor: pointer; }
+  .filters span.on { background: var(--violet); color: #fff; }
+
+  /* pending queue */
+  .pending-item {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border: 1.5px dashed var(--amber); background: var(--amber-soft);
+    border-radius: 14px; margin-bottom: 10px; font-size: 13px;
+  }
+  .pending-item .pi-icon { font-size: 20px; }
+  .pending-item .pi-body { flex: 1; }
+  .pending-item .pi-title { font-weight: 700; }
+  .pending-item .pi-sub { font-size: 11.5px; color: var(--muted-ink); margin-top: 2px; }
+  .pi-act { display: flex; gap: 6px; }
+  .pi-act button {
+    border: none; border-radius: 999px; font-size: 12px; font-weight: 600;
+    padding: 5px 14px; cursor: pointer;
+  }
+  .pi-act .ok { background: var(--violet); color: #fff; }
+  .pi-act .no { background: var(--card); color: var(--muted-ink); border: 1px solid var(--line); }
+
+  /* achievement grid */
+  .agrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 860px) { .agrid { grid-template-columns: 1fr; } }
+  .ach {
+    border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+    display: flex; flex-direction: column; gap: 6px; background: var(--card);
+  }
+  .ach .a-top { display: flex; align-items: center; gap: 8px; }
+  .ach .a-icon { font-size: 22px; }
+  .ach .a-kind { margin-left: auto; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
+  .kind-goal { background: var(--violet-soft); color: var(--violet-strong); }
+  .kind-streak { background: var(--teal-soft); color: var(--teal); }
+  .kind-ai { background: var(--violet-faint); color: var(--violet-strong); }
+  .kind-manual { background: var(--muted); color: var(--muted-ink); }
+  .ach .a-title { font-size: 15px; font-weight: 800; }
+  .ach .a-note { font-size: 12px; color: var(--muted-ink); line-height: 1.55; }
+  .ach .a-note em { font-style: normal; color: var(--violet-strong); }
+  .ach .a-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted-ink); margin-top: 4px; }
+  .ach .a-link { color: var(--violet-strong); }
+  .ach.live .a-title::after { content: " · 进行中"; font-size: 10px; color: var(--teal); font-weight: 600; }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 4px; }
+  .tip b { color: var(--ink); }
+</style>
+
+<div class="caption">
+  <b>成就墙 mockup</b> —— 顶部时间/类型筛选；<b>待确认队列</b>（AI 提取与目标达成的新成就先等你点头）；下方卡片流含四种类型徽标：目标达成 / 连续纪录（系统实时计算）/ AI 提取 / 手动。
+</div>
+
+<div class="wrap">
+
+  <div class="card">
+    <div class="p-head">
+      <div class="t">成就墙<small>2026 年 · 共 23 项 · 本月新增 4 项</small></div>
+      <div class="filters">
+        <span class="on">今年</span><span>本季</span><span>本月</span><span>自定义</span>
+        <span style="width:6px"></span>
+        <span class="on">全部</span><span>目标达成</span><span>连续纪录</span><span>AI 提取</span><span>手动</span>
+      </div>
+    </div>
+
+    <h3>待确认 · 2</h3>
+    <div class="pending-item">
+      <span class="pi-icon"><i data-lucide="book-open"></i></span>
+      <div class="pi-body">
+        <div class="pi-title">读完今年第 10 本书</div>
+        <div class="pi-sub">目标「阅读10本书」达成 100% · AI 注解：比去年提前了 4 个月</div>
+      </div>
+      <div class="pi-act"><button class="ok">上墙</button><button class="no">忽略</button></div>
+    </div>
+    <div class="pending-item">
+      <span class="pi-icon"><i data-lucide="lightbulb"></i></span>
+      <div class="pi-body">
+        <div class="pi-title">AI 提取：WorkAsis 原型跑通</div>
+        <div class="pi-sub">来自 9/8 小记"今天最有成就感的事：原型终于跑通了"</div>
+      </div>
+      <div class="pi-act"><button class="ok">上墙</button><button class="no">忽略</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>已上墙 · 按时间倒序</h3>
+    <div class="agrid">
+
+      <div class="ach live">
+        <div class="a-top"><span class="a-icon"><i data-lucide="flame"></i></span><span class="a-kind kind-streak">连续纪录</span></div>
+        <div class="a-title">连续阅读 12 天</div>
+        <div class="a-note">系统实时统计 · 每天自动+1，中断了自动下墙</div>
+        <div class="a-foot"><span><i data-lucide="book-open"></i> 阅读</span><span>今天仍在继续</span></div>
+      </div>
+
+      <div class="ach">
+        <div class="a-top"><span class="a-icon"><i data-lucide="dumbbell"></i></span><span class="a-kind kind-streak">连续纪录</span></div>
+        <div class="a-title">连续运动 30 天</div>
+        <div class="a-note">8月达成 · 本年累计运动 <em>87 次</em>，超过去年全年</div>
+        <div class="a-foot"><span><i data-lucide="dumbbell"></i> 运动</span><span>8月28日</span></div>
+      </div>
+
+      <div class="ach">
+        <div class="a-top"><span class="a-icon"><i data-lucide="palette"></i></span><span class="a-kind kind-ai">AI 提取</span></div>
+        <div class="a-title">第一幅完整水彩作品</div>
+        <div class="a-note">来自 8/15 小记 · "终于画完了海边那幅，湿画法开窍了" <em>· 附画作照片</em></div>
+        <div class="a-foot"><span class="a-link">→ <i data-lucide="palette"></i> 绘画10次</span><span>8月15日</span></div>
+      </div>
+
+      <div class="ach">
+        <div class="a-top"><span class="a-icon"><i data-lucide="rocket"></i></span><span class="a-kind kind-goal">目标达成</span></div>
+        <div class="a-title">WorkAsis 设计稿定稿</div>
+        <div class="a-note">月计划「完成 WorkAsis 设计稿」勾选完成 · 关联目标进度 100%</div>
+        <div class="a-foot"><span class="a-link">→ <i data-lucide="rocket"></i> 上线工作台</span><span>9月8日</span></div>
+      </div>
+
+      <div class="ach">
+        <div class="a-top"><span class="a-icon"><i data-lucide="wallet"></i></span><span class="a-kind kind-manual">手动</span></div>
+        <div class="a-title">累计收益破 15,000</div>
+        <div class="a-note">手动记录 · Fire 公共+个人两池合计</div>
+        <div class="a-foot"><span class="a-link">→ 攒钱大法</span><span>8月2日</span></div>
+      </div>
+
+      <div class="ach">
+        <div class="a-top"><span class="a-icon"><i data-lucide="paw-print"></i></span><span class="a-kind kind-ai">AI 提取</span></div>
+        <div class="a-title">猫猫学会"握手"</div>
+        <div class="a-note">来自 7/22 小记 · AI 注解：三个新动作目标完成 1/3</div>
+        <div class="a-foot"><span class="a-link">→ <i data-lucide="paw-print"></i> 教会猫猫三个新动作</span><span>7月22日</span></div>
+      </div>
+
+    </div>
+    <div class="tip"><b>连续纪录卡是"活"的</b>：由打卡数据实时计算，进行中显示当前天数，中断自动下墙、再创新纪录自动回来——不占 Achievements/ 文件，只有你确认过的才落盘。</div>
+  </div>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>

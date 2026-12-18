@@ -1,0 +1,178 @@
+<title>WorkAsis 图书馆</title>
+<style>
+  :root {
+    --bg: #FAFAFC; --ink: #1E1B2E; --card: #FFFFFF;
+    --violet: #8C7CF0; --violet-strong: #6D5AE0;
+    --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
+    --muted: #F5F3FA; --muted-ink: #8E8B9E; --line: #ECE9F4;
+    --teal: #0D9488; --teal-soft: #CCFBF1;
+    --shadow-pop: 0 12px 40px rgba(140,124,240,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+      --violet: #A78BFA; --violet-strong: #C4B5FD;
+      --violet-soft: #2E2A45; --violet-faint: #241F3D;
+      --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+      --teal: #2DD4BF; --teal-soft: #13403A;
+      --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13121E; --ink: #F5F3FA; --card: #1E1C2E;
+    --violet: #A78BFA; --violet-strong: #C4B5FD;
+    --violet-soft: #2E2A45; --violet-faint: #241F3D;
+    --muted: #232136; --muted-ink: #9B97AE; --line: #2E2B42;
+    --teal: #2DD4BF; --teal-soft: #13403A;
+    --shadow-pop: 0 12px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); margin: 0; padding: 40px 24px 72px;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .caption { max-width: 1240px; margin: 0 auto 20px; font-size: 13px; color: var(--muted-ink); }
+  .caption b { color: var(--ink); }
+  .panels { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1000px) { .panels { grid-template-columns: 1fr; } }
+  .panel-label { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--violet-strong); text-transform: uppercase; margin-bottom: 10px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow-pop); padding: 20px 22px;
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--muted-ink); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card h3 b { color: var(--violet-strong); letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+  .p-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+  .p-head .t { font-size: 19px; font-weight: 800; }
+  .p-head .t small { display: block; font-size: 12px; font-weight: 400; color: var(--muted-ink); margin-top: 2px; }
+  .btn { background: var(--violet); color: #fff; border: none; border-radius: 12px; font-size: 12.5px; font-weight: 600; padding: 7px 15px; cursor: pointer; }
+  .btn.ghost { background: var(--muted); color: var(--violet-strong); font-weight: 500; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters span { font-size: 11.5px; font-weight: 600; padding: 3px 12px; border-radius: 999px; color: var(--muted-ink); background: var(--muted); cursor: pointer; }
+  .filters span.on { background: var(--violet); color: #fff; }
+
+  /* poster wall */
+  .pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 640px) { .pgrid { grid-template-columns: repeat(3, 1fr); } }
+  .poster { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 2/3; cursor: pointer; }
+  .poster .cov { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .poster .pmeta {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 9px 7px;
+    background: linear-gradient(transparent, rgba(20,15,40,0.82));
+    color: #fff; font-size: 11px; font-weight: 600;
+  }
+  .poster .pmeta .st { display: block; font-size: 9.5px; opacity: 0.85; font-weight: 400; }
+  .poster .badge {
+    position: absolute; top: 6px; left: 6px; font-size: 9px; font-weight: 700;
+    border-radius: 999px; padding: 1px 7px; background: rgba(20,15,40,0.7); color: #fff;
+  }
+  .poster.add { border: 2px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted-ink); font-size: 24px; }
+
+  /* detail / writing */
+  .d-head { display: flex; gap: 14px; margin-bottom: 14px; }
+  .d-cov { width: 74px; height: 106px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .d-title { font-size: 18px; font-weight: 800; }
+  .d-sub { font-size: 12px; color: var(--muted-ink); margin-top: 2px; }
+  .d-tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tag { font-size: 10.5px; color: var(--violet-strong); background: var(--violet-soft); border-radius: 999px; padding: 2px 9px; }
+  .tag.h { color: var(--teal); background: var(--teal-soft); }
+  .stars { color: var(--amber, #FBBF24); font-size: 14px; letter-spacing: 2px; margin-top: 6px; }
+
+  .quote {
+    border-left: 3px solid var(--violet); background: var(--violet-faint);
+    border-radius: 0 10px 10px 0; padding: 8px 12px; font-size: 12.5px; margin-bottom: 8px;
+  }
+  .quote .qs { font-size: 10px; color: var(--violet-strong); font-weight: 700; }
+  .editor {
+    border: 1px dashed var(--line); border-radius: 12px; background: var(--muted);
+    padding: 12px 14px; font-size: 13px; min-height: 88px; color: var(--ink);
+  }
+  .editor .ph { color: var(--muted-ink); }
+
+  .tip { font-size: 12px; color: var(--muted-ink); background: var(--muted); border-radius: 10px; padding: 8px 12px; margin-top: 12px; }
+  .tip b { color: var(--ink); }
+</style>
+
+<div class="caption">
+  <b>图书馆 mockup</b> —— 左：封面海报墙（Letterboxd 式），状态徽标 + 筛选；右：作品页——AI 已补全元数据，<b>微信读书划线自动同步在左侧</b>，写读后感直接引用素材。标记「读完」自动给「阅读10本书」+1。
+</div>
+
+<div class="panels">
+  <!-- 海报墙 -->
+  <section>
+    <div class="panel-label">海报墙</div>
+    <div class="card">
+      <div class="p-head">
+        <div class="t">图书馆<small>今年已读 12 本 · 在读 1 本</small></div>
+        <button class="btn">＋ 记录</button>
+      </div>
+      <div class="filters" style="margin-bottom:14px">
+        <span class="on">在读</span><span>读完</span><span>想读</span>
+      </div>
+      <div class="pgrid">
+        <div class="poster"><div class="cov" style="background:linear-gradient(160deg,#8C7CF0,#5a4bc0)"><i data-lucide="book-open"></i></div><span class="badge">在读</span><div class="pmeta">设计与生活<span class="st">32% · →<i data-lucide="book-open"></i>10本</span></div></div>
+        <div class="poster"><div class="cov" style="background:linear-gradient(160deg,#2DD4BF,#0d9488)"><i data-lucide="book-open"></i></div><span class="badge">读完 <i data-lucide="star"></i>5</span><div class="pmeta">悉达多<span class="st">8月 · →<i data-lucide="book-open"></i>10本</span></div></div>
+        <div class="poster"><div class="cov" style="background:linear-gradient(160deg,#a78bfa,#7c6ad8)"><i data-lucide="book-open"></i></div><span class="badge">想读</span><div class="pmeta">纳瓦尔宝典<span class="st">AI 推荐</span></div></div>
+        <div class="poster"><div class="cov" style="background:linear-gradient(160deg,#94a3b8,#64748b)"><i data-lucide="book-open"></i></div><span class="badge">读完 <i data-lucide="star"></i>4</span><div class="pmeta">原子习惯<span class="st">7月</span></div></div>
+        <div class="poster add">＋</div>
+      </div>
+      <div class="tip">输入标题后 <b>AI 自动补全</b>封面、作者/导演、年份；不用手动找图。</div>
+    </div>
+  </section>
+
+  <!-- 作品页 -->
+  <section>
+    <div class="panel-label">作品页 · 设计与生活</div>
+    <div class="card">
+      <div class="d-head">
+        <div class="d-cov" style="background:linear-gradient(160deg,#8C7CF0,#5a4bc0)"><i data-lucide="book-open"></i></div>
+        <div>
+          <div class="d-title">设计与生活</div>
+          <div class="d-sub">原研哉 · 2016 · AI 已补全元数据</div>
+          <div class="stars"><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i>☆</div>
+          <div class="d-tags">
+            <span class="tag h">在读 · 微信读书同步</span>
+            <span class="tag">→ <i data-lucide="book-open"></i> 阅读10本书</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+            <span style="flex:1;height:6px;border-radius:3px;background:var(--muted);overflow:hidden"><i style="display:block;height:100%;width:32%;background:var(--violet);border-radius:3px"></i></span>
+            <span style="font-size:11px;color:var(--muted-ink);font-variant-numeric:tabular-nums">32% · P.96/300</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>划线素材 · 微信读书自动同步</h3>
+      <div class="quote"><div class="qs">划线 · 第2章</div>设计不是让东西变得好看，而是让东西变得能被理解。</div>
+      <div class="quote"><div class="qs">想法 · 第3章</div>和「零手动优先」是一个道理——好的系统替人省动作。</div>
+
+      <h3>读后感</h3>
+      <div class="editor"><span class="ph">长文也没问题——点右下角展开为全屏 markdown 编辑器，自动保存，Obsidian 里是同一份文件。可引用左侧划线，或叫 AI 基于划线起草。</span></div>
+      <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+        <button class="btn ghost"><i data-lucide="maximize-2"></i> 展开全屏写</button>
+        <button class="btn ghost"><i data-lucide="sparkles"></i> AI 起草</button>
+        <span style="flex:1"></span>
+        <span style="font-size:11px;color:var(--muted-ink)">微信读书里读完会自动标记 ✓（非微信读书的才用手动标记）</span>
+      </div>
+
+      <div class="tip">状态全自动：微信读书显示「读完」→ 同步即 status=done → <b>阅读10本书自动 +1</b>，不用你手动标记；划线每次同步追加，不覆盖正文。</div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .lucide { width: 1em; height: 1em; vertical-align: -0.12em; stroke-width: 2; }
+  .nav a .ic .lucide { width: 16px; height: 16px; }
+  .habit .ring .lucide, .hcard .ring .lucide { width: 16px; height: 16px; }
+  .mood-today .face .lucide { width: 15px; height: 15px; }
+  .d-cov .lucide, .poster .cov .lucide { width: 26px; height: 26px; }
+</style>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
