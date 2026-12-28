@@ -26,8 +26,15 @@ try {
   & $npm ci --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) { throw 'Electron npm ci failed' }
   # require() downloads Electron if not already materialized by its installer.
-  $electron = & $node -p 'require("electron")'
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $electron)) { throw 'Electron executable missing' }
+  # The dynamic installer may write progress to stdout. Use a dedicated receipt
+  # rather than treating command output (possibly multiple lines) as a path.
+  $electronPathReceipt = Join-Path ([System.IO.Path]::GetTempPath()) ("workasis-electron-" + [Guid]::NewGuid().ToString('N') + ".txt")
+  & $node -e 'require("node:fs").writeFileSync(process.argv[1],require("electron"))' $electronPathReceipt
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $electronPathReceipt -PathType Leaf)) { throw 'Electron path receipt missing' }
+  $electron = (Get-Content -LiteralPath $electronPathReceipt -Raw).Trim()
+  Remove-Item -LiteralPath $electronPathReceipt -Force
+  if ([string]::IsNullOrWhiteSpace($electron) -or -not (Test-Path -LiteralPath $electron -PathType Leaf) -or (Split-Path $electron -Leaf) -ne 'electron.exe') { throw 'Electron executable missing' }
+  Write-Host "Electron runtime: $electron"
 } finally { Pop-Location }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item (Join-Path (Split-Path $electron -Parent) '*') $stage -Recurse -Force
