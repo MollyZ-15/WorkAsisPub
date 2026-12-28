@@ -1,0 +1,62 @@
+name: Publish verified Windows preview
+on:
+  push:
+    branches: [release/windows-preview-1]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: workasis-windows-preview-1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: '52204076622'
+      ARTIFACT_ID: '18013557461'
+      SOURCE_SHA: 'f6e83798b213cd6cfd0c37c6248fa5fc7ac1d1f1'
+      EXPECTED_SHA: 'abbd394f707a529549473d7963d83569929f71a73a04b4f44e8d1333105e65e2'
+      TAG: 'v1.0.0-windows-preview.1'
+    steps:
+      - name: Verify and publish only the accepted Windows package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = MollyZ-15/WorkAsisPub
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '.conclusion + "/" + .head_sha' | grep -Fx "success/$SOURCE_SHA"
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" --jq '[.name, .workflow_run.head_sha, (.workflow_run.id|tostring), (.expired|tostring)] | join("/")' | grep -Fx "WorkAsis-Windows-x64/$SOURCE_SHA/$RUN_ID/false"
+          mkdir -p "$RUNNER_TEMP/verified" "$RUNNER_TEMP/readback"
+          gh run download "$RUN_ID" --name WorkAsis-Windows-x64 --dir "$RUNNER_TEMP/verified"
+          cd "$RUNNER_TEMP/verified"
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 2
+          test -f WorkAsis-Windows-x64.zip
+          test -f WorkAsis-Windows-x64.sha256
+          test "$(awk 'NR==1 {print $1}' WorkAsis-Windows-x64.sha256)" = "$EXPECTED_SHA"
+          echo "$EXPECTED_SHA  WorkAsis-Windows-x64.zip" | sha256sum --check
+          python - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+          with zipfile.ZipFile('WorkAsis-Windows-x64.zip') as z:
+              names = [n.replace('\\','/') for n in z.namelist()]
+              assert all(not n.startswith('/') and '..' not in PurePosixPath(n).parts and ':' not in PurePosixPath(n).parts[0] for n in names if PurePosixPath(n).parts), 'Unsafe entry'
+              assert any(n.endswith('/WorkAsis.exe') or n == 'WorkAsis.exe' for n in names), 'No launcher'
+              assert not any(PurePosixPath(n).name in ('.env','.env.local','app.db','index.db') for n in names), 'Unexpected private data'
+              print('ZIP member count',len(names))
+          PY
+          stat --format='Verified inner ZIP size: %s bytes' WorkAsis-Windows-x64.zip
+          # Refuse existing release or tag. Never overwrite published assets.
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq 'length')" -eq 0
+          test "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name=="'"$TAG"'") | .id' | wc -l)" -eq 0
+          gh release create "$TAG" WorkAsis-Windows-x64.zip WorkAsis-Windows-x64.sha256 \
+            --target "$SOURCE_SHA" --draft --prerelease \
+            --title 'WorkAsis Windows x64 便携预览版' \
+            --notes 'Windows x64 免安装预览版。完整解压后双击 WorkAsis.exe；内置 Node.js 和 .NET 运行时，不需要系统级开发环境。默认本地 vault、SQLite，无自动同步或外部账号，可用本机 Obsidian。Windows Server 2025 CI 已通过源码专项测试、生产构建、原生 SQLite、解压启动和持久化等自动验收；尚未在实际公司电脑验证。程序未签名，请遵循所在组织的安全审批流程。'
+          gh release download "$TAG" --pattern WorkAsis-Windows-x64.zip --pattern WorkAsis-Windows-x64.sha256 --dir "$RUNNER_TEMP/readback"
+          cd "$RUNNER_TEMP/readback"
+          echo "$EXPECTED_SHA  WorkAsis-Windows-x64.zip" | sha256sum --check
+          test "$(awk 'NR==1 {print $1}' WorkAsis-Windows-x64.sha256)" = "$EXPECTED_SHA"
+          gh release edit "$TAG" --draft=false
+          gh release view "$TAG" --json url,tagName,targetCommitish,isPrerelease,isDraft,assets
