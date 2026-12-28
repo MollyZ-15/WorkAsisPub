@@ -14,7 +14,7 @@ function requestEnvelope(request, body) {
   if (body && body.length > MAX_BODY) throw new Error('Request is too large');
   const headers = Object.fromEntries(request.headers);
   for (const k of Object.keys(headers)) {
-    if (/^(host|connection|proxy-|transfer-encoding|upgrade|content-length|x-forwarded-|accept-encoding)/i.test(k)) delete headers[k];
+    if (/^(host|connection|proxy-|transfer-encoding|upgrade|content-length|x-forwarded-|x-dsh-internal|accept-encoding)/i.test(k)) delete headers[k];
   }
   if (headers.origin && headers.origin !== ORIGIN) throw new Error('Cross-origin request');
   Object.assign(headers, { host: HOST, 'x-forwarded-host': HOST, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443', 'accept-encoding': 'identity' });
@@ -22,7 +22,13 @@ function requestEnvelope(request, body) {
   return { method: request.method, path: url.pathname + url.search, headers, body };
 }
 function isObsidianOpen(value) {
-  try { const u = new URL(value); return u.protocol === 'obsidian:' && u.hostname === 'open' && !u.username && !u.password; }
+  try {
+    const u = new URL(value);
+    if (u.protocol !== 'obsidian:' || u.username || u.password || u.port) return false;
+    if (u.hostname === 'open') return true;
+    // Only the documented, argument-free Obsidian vault manager action.
+    return u.hostname === 'choose-vault' && (u.pathname === '' || u.pathname === '/') && !u.search && !u.hash;
+  }
   catch { return false; }
 }
 module.exports = { HOST, ORIGIN, MAX_BODY, MAX_IN_FLIGHT, localUrl, requestEnvelope, isObsidianOpen };

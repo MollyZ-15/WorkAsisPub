@@ -154,7 +154,14 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
     return attempts.filter((at) => at >= cutoff).length;
   }
 
+  function desktopReady(value: boolean) {
+    if (deps.env.WORKASIS_DESKTOP_DSH !== "1") return;
+    const hook = (globalThis as unknown as Record<symbol, ((value: boolean) => void) | undefined>)[Symbol.for("workasis.desktop.dshReady")];
+    hook?.(value);
+  }
+
   function fail(error: AIRuntimeError): AIRuntimeState {
+    desktopReady(false);
     lastFailure = error.stage === "port-occupied"
       ? { status: "blocked", error }
       : { status: "dead", error };
@@ -214,9 +221,22 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
   async function spawnAndWait(): Promise<AIRuntimeState> {
     attempts.push(deps.now());
     lastAttempt = deps.now();
+    if (deps.env.WORKASIS_DESKTOP_DSH === "1") {
+      for (const value of [deps.env.DSH_INTERNAL_PORT, deps.env.DSH_PROXY_PORT, deps.env.DSH_CONTROL_PORT, deps.env.DSH_DRAIN_PORT]) {
+        const port = Number(value);
+        if (!Number.isSafeInteger(port) || port < 49152 || port > 65535 || await deps.portOpen(port)) return fail({ stage: "port-occupied", message: "桌面 DSH 专用端口不可用，请重启桌面软件再试", logTail: logTail() });
+      }
+    }
     const workspace = path.join(dshHome, "runtime");
     mkdirSync(workspace, { recursive: true });
     const port = deps.env.PORT ?? "3000";
+    let callbackOrigin = `http://localhost:${port}`;
+    if (deps.env.WORKASIS_DESKTOP_DSH === "1") {
+      const prepare = (globalThis as unknown as Record<symbol, (() => Promise<string>) | undefined>)[Symbol.for("workasis.desktop.prepareDshCallback")];
+      if (!prepare) return fail({ stage: "spawn", message: "桌面 AI 回调入口不可用", logTail: logTail() });
+      try { callbackOrigin = await prepare(); }
+      catch (error) { return fail({ stage: "spawn", message: `桌面 AI 回调启动失败: ${errorMessage(error)}`, logTail: logTail() }); }
+    }
     let child: RuntimeChild;
     try {
       child = deps.spawnRuntime({
@@ -228,11 +248,11 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
           DSH_WORKSPACE: workspace,
           WORKASIS_DEFAULT_WORKSPACE: workspace,
           WORKASIS_LOCAL_VAULT_WORKSPACE: "1",
-          AGENT_TOOLS_URL: `http://localhost:${port}/api/internal/agent-tools`,
-          AI_POLICY_URL: `http://localhost:${port}/api/internal/ai-policy`,
+          AGENT_TOOLS_URL: `${callbackOrigin}/api/internal/agent-tools`,
+          AI_POLICY_URL: `${callbackOrigin}/api/internal/ai-policy`,
           WORKASIS_PLUGIN_DIR: path.join(root, "server", "dsh-plugin"),
           DSH_BIN: dshBin,
-          WORKASIS_RUNTIME_OWNER: "next-dev",
+          WORKASIS_RUNTIME_OWNER: deps.env.WORKASIS_DESKTOP_DSH === "1" ? "electron-desktop" : "next-dev",
           WORKASIS_DSH_VERSION: dshVersion,
         },
         logPath,
@@ -241,13 +261,14 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
       return fail({ stage: "spawn", message: `dsh 运行时拉起失败: ${errorMessage(error)}`, logTail: logTail() });
     }
     const pid = child.pid;
-    if (pid !== undefined) {
-      deps.onParentExit(() => deps.killGroupSync(pid));
-    }
     let exitCode: number | null | undefined;
+    if (pid !== undefined) {
+      deps.onParentExit(() => { if (exitCode === undefined) deps.killGroupSync(pid); });
+    }
     child.onExit((code) => {
       exitCode = code;
       if (managed?.pid === pid) managed = null;
+      desktopReady(false);
     });
     const deadline = deps.now() + READY_TIMEOUT_MS;
     while (deps.now() < deadline) {
@@ -257,6 +278,11 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
         return fail({ stage, message: `dsh 运行时启动后退出(code=${exitCode ?? "?"})`, logTail: tail });
       }
       if (await deps.healthz(localHealthz)) {
+        if (deps.env.WORKASIS_DESKTOP_DSH === "1") {
+          const fp = readFingerprint();
+          if (!fp || fp.pid !== pid || fp.secretFingerprint !== secretFingerprint || fp.dshVersion !== dshVersion) { await deps.sleep(500); continue; }
+        }
+        desktopReady(true);
         managed = { pid: pid ?? -1, since: new Date().toISOString() };
         lastFailure = null;
         return { status: "ready", pid: managed.pid, since: managed.since };
@@ -269,6 +295,7 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
 
   async function flow(): Promise<AIRuntimeState> {
     if (await deps.portOpen(proxyPort)) {
+      if (deps.env.WORKASIS_DESKTOP_DSH === "1") return fail({ stage: "port-occupied", message: "桌面 DSH 专用端口已被占用，未接管或终止其他进程。请重启软件重试", logTail: logTail() });
       const occupant = await classifyOccupant();
       if (occupant.kind === "blocked") return fail(occupant.error);
       if (occupant.kind === "adopt") {
@@ -311,6 +338,7 @@ export function createAIRuntime(deps: AIRuntimeDeps): AIRuntime {
         return { status: "ready", pid: managed.pid, since: managed.since };
       }
       managed = null;
+      desktopReady(false);
     }
     if (attemptsInWindow() >= CIRCUIT_LIMIT) return circuitOpen();
     if (lastFailure !== null && deps.now() - lastAttempt < BACKOFF_MS) return lastFailure;
@@ -408,11 +436,13 @@ const singleton = createAIRuntime({
     try {
       const child = spawn(command, args, {
         cwd: process.cwd(),
-        detached: true,
-        stdio: ["ignore", logFd, logFd],
+        detached: process.platform !== "win32",
+        windowsHide: true,
+        stdio: env.WORKASIS_DESKTOP_DSH === "1" ? ["ignore", logFd, logFd, "ipc"] : ["ignore", logFd, logFd],
         env,
       });
       child.unref();
+      child.channel?.unref();
       return { pid: child.pid, onExit: (cb) => child.once("exit", cb) };
     } finally {
       closeSync(logFd);
@@ -421,7 +451,8 @@ const singleton = createAIRuntime({
   killGroup: (pid) => stopProcessGroup(pid),
   killGroupSync: (pid) => {
     try {
-      process.kill(-pid, "SIGTERM");
+      if (process.platform === "win32") execFileSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      else process.kill(-pid, "SIGTERM");
     } catch {
       // ESRCH: 进程组已不在,收尸目标达成
     }

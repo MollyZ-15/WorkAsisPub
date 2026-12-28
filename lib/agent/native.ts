@@ -5,7 +5,7 @@ import { createNativeRpc, deleteNativeSession, DshNativeClient } from "@/lib/age
  * DSH_PROXY_URL:compose 内 http://dsh:3082;本机开发缺省 http://127.0.0.1:3082。
  */
 export function getNativeClient(): DshNativeClient {
-  const baseUrl = (process.env.DSH_PROXY_URL ?? "http://127.0.0.1:3082").replace(/\/$/, "");
+  const baseUrl = (process.env.DSH_PROXY_URL ?? `http://127.0.0.1:${process.env.DSH_PROXY_PORT ?? 3082}`).replace(/\/$/, "");
   const internalSecret = process.env.DSH_INTERNAL_SECRET ?? "";
   const muxUrl = `${baseUrl.replace(/^http/, "ws")}/api/remote.mux`;
   return new DshNativeClient(createNativeRpc({ baseUrl, internalSecret }), {
@@ -20,7 +20,7 @@ export function getNativeClient(): DshNativeClient {
  */
 export function deleteSessionById(sessionId: string) {
   return deleteNativeSession({
-    controlUrl: process.env.DSH_CONTROL_URL ?? "http://127.0.0.1:3083",
+    controlUrl: process.env.DSH_CONTROL_URL ?? `http://127.0.0.1:${process.env.DSH_CONTROL_PORT ?? 3083}`,
     internalSecret: process.env.DSH_INTERNAL_SECRET ?? "",
     sessionId,
   });

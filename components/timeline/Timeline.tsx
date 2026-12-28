@@ -19,6 +19,7 @@ import { buildMusingTree, type MusingTreeNode } from "./musing-tree";
 import { taskbookDayHref } from "@/lib/taskbook/context";
 import { modeFromPathname, modePath } from "@/lib/mode";
 import { editorUrl, openIgnis } from "@/lib/work/learning/editor";
+import { obsidianUriForVault, type ObsidianVaultName } from "@/lib/settings/obsidian-uri";
 import type { EditorControl } from "./EditorBridge";
 
 /** 日记文件的 vault 相对路径(与 lib/vault/daily.ts 的 dailyRel 同规则;lib/vault/daily 是服务端模块,客户端不能直接引)。 */
@@ -163,7 +164,7 @@ export default function Timeline({
     items: { id: string; kind: "week" | "month" | "year"; excerpt: string }[];
     ignisUrl: string | null;
   }>(`/api/review/history?domain=${mode}`, fetcher);
-  const vaultName = useSWR<{ name: string }>("/api/vault-name", fetcher);
+  const vaultName = useSWR<ObsidianVaultName>("/api/vault-name", fetcher);
   const ignis = isWork
     ? (reviews.data?.ignisUrl ?? null)
     : (diary.data?.ignisUrl ?? musings.data?.ignisUrl ?? reviews.data?.ignisUrl ?? null);
@@ -297,15 +298,11 @@ export default function Timeline({
     select({ ...period(kind as "diary" | "week" | "month" | "year", today()), edit: true });
   const externalVaultUrl = ignis
     ? editorUrl(ignis)
-    : vaultName.data?.name
-      ? `obsidian://open?vault=${encodeURIComponent(vaultName.data.name)}`
-      : null;
+    : obsidianUriForVault(vaultName.data);
   const musingOpenUrl = (menu: MusingMenu): string | null => {
     const rel = menu.file ?? `Personal/Notes${menu.dir ? `/${menu.dir}` : ""}`;
     if (ignis) return editorUrl(ignis, rel);
-    return vaultName.data?.name
-      ? `obsidian://open?vault=${encodeURIComponent(vaultName.data.name)}&file=${encodeURIComponent(rel)}`
-      : null;
+    return obsidianUriForVault(vaultName.data, rel);
   };
   const recordRel = (record: RecordKey) => record.kind === "musing" ? record.id : record.kind === "diary" ? diaryRel(record.id) : relForReviewId(record.id, mode);
   const openDocumentMenu = (event: React.MouseEvent, record: RecordKey) => {
@@ -319,7 +316,7 @@ export default function Timeline({
     || (musings.data?.items ?? []).some(item => item.rel === rel)
   );
   const documentUrl = (rel?: string) => !savedDocument(rel) ? null : ignis ? editorUrl(ignis, rel)
-    : vaultName.data?.name ? `obsidian://open?vault=${encodeURIComponent(vaultName.data.name)}&file=${encodeURIComponent(rel!)}` : null;
+    : obsidianUriForVault(vaultName.data, rel);
   const shift = (direction: -1 | 1) => {
     if (selected.kind === "musing") return;
     const date =

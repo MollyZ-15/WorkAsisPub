@@ -45,6 +45,7 @@ export async function GET() {
     valid: (await dirError(abs)) === null,
     aiSetup: vaultContext(appDbPath()),
     obsidianLocalPath: getProfileValue(appDbPath(), "obsidianLocalPath")?.trim() || null,
+    ...(process.env.WORKASIS_DESKTOP === "1" ? { desktop: true } : {}),
   });
 }
 

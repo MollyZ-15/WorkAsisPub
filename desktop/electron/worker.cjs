@@ -5,9 +5,11 @@ const path = require('node:path');
 const { requestInMemory } = require('./memory-http.cjs');
 const { HOST, MAX_IN_FLIGHT } = require('./local-origin.cjs');
 const { encodeBytes, decodeBytes } = require('./wire.cjs');
+const { CALLBACK_HOOK, READY_HOOK, createCallback, isDshPath } = require('./dsh-callback.cjs');
 
-// Mandatory invariant: the desktop server cannot bind a TCP/IP or named-pipe
-// listener. Electron starts us with an already established IPC channel.
+// Core Next app never listens. The optional DSH callback has a single
+// explicit authenticated loopback listener, created only after AI is enabled.
+const listen = net.Server.prototype.listen;
 net.Server.prototype.listen = function () { throw new Error('Desktop backend must not listen on a network port'); };
 const active = new Map();
 function send(message, callback = () => {}) {
@@ -25,8 +27,13 @@ async function start() {
   process.chdir(appDir);
   const next = require(path.join(appDir, 'node_modules/next'));
   const app = next({ dev: false, dir: appDir, hostname: HOST, port: 443, customServer: true });
-  await app.prepare();
   const handler = app.getRequestHandler();
+  const callbacks = createCallback({handler,secret:process.env.DSH_INTERNAL_SECRET,listen});
+  globalThis[CALLBACK_HOOK] = () => callbacks.start();
+  let dshReady = false;
+  globalThis[READY_HOOK] = value => { dshReady = value === true; };
+  process.on('exit',()=>callbacks.close());
+  await app.prepare();
   const server = http.createServer((req, res) => {
     Promise.resolve(handler(req, res)).catch(error => {
       console.error('Local handler:', error);
@@ -41,7 +48,16 @@ async function start() {
     const { id, envelope } = message;
     if (active.size >= MAX_IN_FLIGHT) { send({ type: 'error', id, error: 'Too many active requests' }); return; }
     let request;
-    try { request = requestInMemory(server, { ...envelope, body: decodeBytes(envelope.body) }); }
+    try {
+      const body=decodeBytes(envelope.body);
+      if (isDshPath(envelope.path)) {
+        if (!dshReady) { send({ type: 'error', id, error: 'DSH is not ready' }); return; }
+        // Renderer stays on its virtual origin. Only the worker forwards the
+        // selected DSH namespace to its own private loopback proxy.
+        request=http.request({ hostname:'127.0.0.1', port:Number(process.env.DSH_PROXY_PORT), method:envelope.method, path:envelope.path, headers:{...envelope.headers,'x-dsh-internal':process.env.DSH_INTERNAL_SECRET}, agent:false });
+        request.end(body);
+      } else request = requestInMemory(server, { ...envelope, body });
+    }
     catch (error) { send({ type: 'error', id, error: String(error) }); return; }
     const job = { request };
     active.set(id, job);

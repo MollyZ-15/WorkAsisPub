@@ -119,7 +119,7 @@ export function createSessionVerifier({ secret, policyUrl, internalSecret, fetch
  * @param {boolean} [opts.authDisabled] 免登录部署(未配 AUTH_PASSWORD_HASH):跳过会话校验
  * @returns {AuthProxyServer}
  */
-export function createAuthProxy({ upstreamPort, verifySession, getLaunchToken, verifyInternal, allowWhileDisabled, vaultAdmission, authDisabled }) {
+export function createAuthProxy({ upstreamPort, verifySession, getLaunchToken, verifyInternal, allowWhileDisabled, vaultAdmission, authDisabled, requireAuthenticatedHealth = false }) {
   const upstreamAuthority = `127.0.0.1:${upstreamPort}`;
   const liveSockets = new Set();
   let nativeCredential;
@@ -187,6 +187,11 @@ export function createAuthProxy({ upstreamPort, verifySession, getLaunchToken, v
     // 活性探测:不验会话(本信息不敏感),但必须真摸到上游才算活——
     // 代理活着而上游死了,正是「假 ready → 白屏」的根因。
     if (req.method === "GET" && req.url === "/healthz") {
+      if (requireAuthenticatedHealth) {
+        try { await nativeCookie(); res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ upstream: true })); }
+        catch { res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ upstream: false })); }
+        return;
+      }
       const probe = net.connect({ host: "127.0.0.1", port: upstreamPort });
       const answer = (ok) => {
         probe.destroy();
@@ -290,7 +295,7 @@ export function createAuthProxy({ upstreamPort, verifySession, getLaunchToken, v
       {
         host: "127.0.0.1",
         port: upstreamPort,
-        path: bootstrapPath(req),
+        path: internalCookie ? req.url : bootstrapPath(req),
         method: req.method,
         headers,
       },

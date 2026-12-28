@@ -5,7 +5,7 @@ import { getAiEnabled } from "@/lib/settings/ai";
 export async function cancelNativeExecutions(sessionId?: string): Promise<void> {
   const secret = process.env.DSH_INTERNAL_SECRET;
   if (!secret) throw new Error("AI 控制凭据未配置，无法确认取消");
-  const base = (process.env.DSH_CONTROL_URL ?? "http://127.0.0.1:3083").replace(/\/$/, "");
+  const base = (process.env.DSH_CONTROL_URL ?? `http://127.0.0.1:${process.env.DSH_CONTROL_PORT ?? 3083}`).replace(/\/$/, "");
   const response = await fetch(`${base}/${sessionId ? "session" : "sessions"}/cancel`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-dsh-internal": secret },

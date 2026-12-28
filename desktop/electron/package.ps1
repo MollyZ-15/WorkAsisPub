@@ -13,14 +13,19 @@ $stage = Join-Path $dist 'WorkAsis-Desktop-Windows-x64'
 if (Test-Path $stage) { throw 'A clean build directory is required' }
 & $npm ci --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-& $node --test desktop/electron/memory-http.test.cjs
+& $node --test desktop/electron/memory-http.test.cjs desktop/electron/dsh-runtime.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
-& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts
+& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
 if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
 & $npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed' }
 & $node desktop/electron/bridge-smoke.cjs
 if ($LASTEXITCODE -ne 0) { throw 'Real production build IPC smoke test failed' }
+# Source smoke uses the same pinned runtime and installation-anchored plugin as the ZIP.
+New-Item -ItemType Directory -Path 'node_modules/@workasis' -Force | Out-Null
+Copy-Item 'server/dsh-plugin' 'node_modules/@workasis/dsh-tools' -Recurse -Force
+& $node desktop/electron/dsh-bridge-smoke.cjs
+if ($LASTEXITCODE -ne 0) { throw 'Actual DSH production IPC smoke test failed' }
 Push-Location $PSScriptRoot
 try {
   & $npm ci --no-audit --no-fund
@@ -46,7 +51,7 @@ $app = Join-Path $resources 'workasis-app'
 $runtime = Join-Path $resources 'runtime'
 New-Item -ItemType Directory -Path $shell,$app,$runtime -Force | Out-Null
 # Electron consumes the local main entry; only code and platform runtime in this folder.
-foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
+foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','smoke.cjs','wire.cjs','dsh-callback.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
 Set-Content (Join-Path $shell 'package.json') '{"name":"WorkAsis","version":"1.0.0","main":"main.cjs","private":true}' -Encoding ascii
 # Next's standalone tracing can copy runner-specific paths; install pinned production dependencies.
 Copy-Item 'package.json','package-lock.json','next.config.ts' -Destination $app
@@ -54,11 +59,16 @@ Copy-Item '.next' (Join-Path $app '.next') -Recurse -Force
 if (Test-Path (Join-Path $app '.next/cache')) { Remove-Item (Join-Path $app '.next/cache') -Recurse -Force }
 Get-ChildItem (Join-Path $app '.next') -Recurse -File -Filter '*.nft.json' | Remove-Item -Force
 Copy-Item 'public' (Join-Path $app 'public') -Recurse -Force
+Copy-Item 'server' (Join-Path $app 'server') -Recurse -Force
 Push-Location $app
 try {
   & $npm ci --omit=dev --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) { throw 'Production npm ci failed' }
 } finally { Pop-Location }
+$pluginScope = Join-Path $app 'node_modules/@workasis'
+New-Item -ItemType Directory -Path $pluginScope -Force | Out-Null
+Copy-Item 'server/dsh-plugin' (Join-Path $pluginScope 'dsh-tools') -Recurse -Force
+if (-not (Test-Path (Join-Path $app 'node_modules/@deepseek-ai/dsh/lib/bin.js'))) { throw 'Pinned upstream DSH missing' }
 Copy-Item $node (Join-Path $runtime 'node.exe')
 Copy-Item (Join-Path $PSScriptRoot 'README-zh-CN.txt') (Join-Path $stage 'README.txt')
 Copy-Item 'LICENSE' (Join-Path $stage 'LICENSE')
@@ -72,9 +82,10 @@ New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
 [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
 $exe = Join-Path $unpacked 'WorkAsis-Desktop-Windows-x64/WorkAsis.exe'
 $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput (Join-Path $dist 'smoke-stdout.txt') -RedirectStandardError (Join-Path $dist 'smoke-stderr.txt')
-if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'Electron packaged smoke timed out' }
+if (-not $p.WaitForExit(480000)) { Stop-Process -Id $p.Id -Force; throw 'Electron packaged smoke timed out' }
 $p.Refresh()
 $logs = Get-ChildItem $env:TEMP -Directory -Filter 'WorkAsis 桌面验收 *' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($logs -and (Test-Path (Join-Path $logs.FullName 'data/dsh/local.log'))) { Copy-Item (Join-Path $logs.FullName 'data/dsh/local.log') (Join-Path $dist 'dsh.log'); Get-Content (Join-Path $dist 'dsh.log') -Tail 80 }
 if ($logs -and (Test-Path (Join-Path $logs.FullName 'electron.log'))) { Copy-Item (Join-Path $logs.FullName 'electron.log') (Join-Path $dist 'electron.log'); Get-Content (Join-Path $dist 'electron.log') }
 if ($p.ExitCode -ne 0) { throw "Electron extracted bundle smoke failed ($($p.ExitCode))" }
 if (-not $logs -or -not (Test-Path (Join-Path $logs.FullName 'smoke-receipt.txt'))) { throw 'Missing actual Chromium smoke receipt' }

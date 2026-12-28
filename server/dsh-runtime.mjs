@@ -34,6 +34,8 @@ const CONTROL_PORT = Number(process.env.DSH_CONTROL_PORT ?? 3083);
 const AUTH_SECRET = process.env.AUTH_SECRET ?? "";
 // dsh CLI 路径:容器里在 PATH 上;本机开发可给绝对路径(后台启动器会净化 PATH)
 const DSH_BIN = process.env.DSH_BIN ?? "dsh";
+const desktop = process.env.WORKASIS_DESKTOP_DSH === "1";
+const bindHost = desktop ? "127.0.0.1" : "0.0.0.0";
 
 // 领域工具插件:声明依赖 + 写 cordis.patch.yml(patchReload=live,热加载)。
 // Rules are mandatory: installation failure must not start an unprotected runtime.
@@ -41,6 +43,12 @@ try {
   const { actions } = ensureWorkasisPlugin({
     profileDir: `${DSH_HOME}/profiles/web`,
     pluginDir: process.env.WORKASIS_PLUGIN_DIR ?? "/dsh-plugin/workasis-tools",
+    ...(desktop ? { runPnpm: () => {
+      // Installation-anchored bundle is shipped in the ZIP with its locked dependencies.
+      // No package manager or registry call is required on first use.
+      const bundled = path.join(path.dirname(DSH_BIN), "../../../@workasis/dsh-tools/index.js");
+      readFileSync(bundled);
+    } } : {}),
   });
   if (actions.length > 0) console.log(`[dsh-runtime] workasis 插件安装: ${actions.join(", ")}`);
 } catch (error) {
@@ -58,7 +66,7 @@ try {
 
 const children = [];
 function spawnChild(name, command, args, options = {}) {
-  const child = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"], detached: true, ...options });
+  const child = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"], detached: process.platform !== "win32", ...options });
   children.push(child);
   child.on("exit", (code, signal) => {
     console.error(`[dsh-runtime] ${name} 退出 code=${code} signal=${signal}`);
@@ -109,6 +117,7 @@ async function shutdown(code) {
 }
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
+if (desktop && process.connected) process.on("disconnect", () => shutdown(0));
 
 // 1. dsh web(loopback only;CLI 拒绝 0.0.0.0,对外由代理出面)
 // DSH_BIN 指向 .js 时经 node 拉起(沙箱或无 exec 位环境不允许直接执行 shim)
@@ -186,7 +195,8 @@ proxy = createAuthProxy({
   allowWhileDisabled: policy.allowWhileDisabled,
   verifyInternal,
   // 免登录部署(主应用未配 AUTH_PASSWORD_HASH)时同步放行
-  authDisabled: !process.env.AUTH_PASSWORD_HASH,
+  authDisabled: !desktop && !process.env.AUTH_PASSWORD_HASH,
+  requireAuthenticatedHealth: desktop,
   vaultAdmission: createVaultAdmission({
     contextUrl: new URL("ai-context", process.env.AI_POLICY_URL ?? "http://workasis:3000/api/internal/ai-policy").toString(),
     secret: INTERNAL_SECRET,
@@ -197,7 +207,7 @@ proxy = createAuthProxy({
   }),
 });
 policy.start();
-proxy.listen(PROXY_PORT, "0.0.0.0", () => {
+proxy.listen(PROXY_PORT, bindHost, () => {
   console.log(`[dsh-runtime] 认证代理 listening on :${PROXY_PORT} → 127.0.0.1:${INTERNAL_PORT}`);
   try {
     writeRuntimeFingerprint();
@@ -221,6 +231,6 @@ const control = createControlServer({ rpcCall, verifyInternal, homeDir: DSH_HOME
     if (!drained.ok) throw new Error(`Native job drain failed: ${await drained.text()}`);
   },
 });
-control.listen(CONTROL_PORT, "0.0.0.0", () => {
+control.listen(CONTROL_PORT, bindHost, () => {
   console.log(`[dsh-runtime] 内部控制服务 listening on :${CONTROL_PORT}`);
 });
