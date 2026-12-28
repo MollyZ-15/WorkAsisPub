@@ -76,6 +76,12 @@
 
 ---
 
+## Windows x64 便携包
+
+在 GitHub Actions 的 Windows portable build 任务下载通过验收的 ZIP。完整解压后双击 `WorkAsis.exe`，无需额外安装 Node、npm 或 Docker。默认数据位于 `%LOCALAPPDATA%\\WorkAsisPub` 下的 `vault` 和 `data`。支持本机 Obsidian，后台同步默认关闭；不需要 Ignis、远程账户或线上服务。关闭启动器即退出本地服务。未签名程序需符合公司安全策略。详见 `desktop/windows/README-zh-CN.txt`。
+
+在 Windows x64 构建机（Node 24、.NET 8 SDK、PowerShell 7）可使用 `pwsh desktop/windows/package.ps1` 构建 ZIP，并自动验证解压后的启动器。
+
 ## 快速开始
 
 ### 环境要求

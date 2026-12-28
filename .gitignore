@@ -22,3 +22,8 @@ next-env.d.ts
 
 # 旧构建备份(同样会污染 Tailwind 扫描)
 .next-old/
+
+# Portable desktop build artifacts
+/dist-portable/
+/desktop/windows/bin/
+/desktop/windows/obj/

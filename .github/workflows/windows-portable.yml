@@ -1,0 +1,42 @@
+name: Windows portable build
+on:
+  push:
+    branches: [feature/windows-portable]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build and test the extracted Windows zip
+        shell: pwsh
+        run: ./desktop/windows/package.ps1
+      - name: Upload verified portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkAsis-Windows-x64
+          path: |
+            dist-portable/WorkAsis-Windows-x64.zip
+            dist-portable/WorkAsis-Windows-x64.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Upload smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-smoke-logs
+          path: dist-portable/smoke-*.txt
+          if-no-files-found: ignore
+          retention-days: 7

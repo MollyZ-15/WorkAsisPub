@@ -6,6 +6,15 @@ import { safeLoginReturn } from "@/lib/auth/login-return";
 // /api/internal/* 供 dsh 容器携带 x-dsh-internal 共享密钥调用,路由内自行校验(fail-closed),
 // 无会话 cookie,不能走登录重定向。
 export default auth((req) => {
+  if (process.env.WORKASIS_PORTABLE === "1") {
+    const host = "127.0.0.1:" + process.env.PORT;
+    const origin = req.headers.get("origin");
+    if (req.headers.get("host") !== host ||
+        (origin && origin !== "http://" + host) ||
+        req.headers.get("sec-fetch-site") === "cross-site") {
+      return new Response("Local WorkAsis only", { status: 403 });
+    }
+  }
   const { pathname } = req.nextUrl;
   const origin = req.nextUrl.origin;
   const isLoggedIn = !!req.auth;
