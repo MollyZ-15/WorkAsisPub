@@ -1,12 +1,12 @@
 name: Publish verified Electron desktop preview
 on:
   push:
-    branches: [release/desktop-preview-2]
+    branches: [release/desktop-preview-3]
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: workasis-desktop-preview-2
+  group: workasis-desktop-preview-3
   cancel-in-progress: false
 jobs:
   publish:
@@ -15,11 +15,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RUN_ID: '52237935921'
-      ARTIFACT_ID: '18028055335'
-      SOURCE_SHA: '6e75c8944f4e8e785cb4622482721ddbb4af732c'
-      EXPECTED_SHA: 'a9e6aa9c5f4b8c3a6bbc7b66d0ea7e8b23a75bf753f17bd39e4439abd6a75505'
-      TAG: 'v1.0.0-desktop-preview.2'
+      RUN_ID: '52240132123'
+      ARTIFACT_ID: '18028890306'
+      SOURCE_SHA: 'a3caf725bf28dddc634fcf8743923cd7cf92dd73'
+      EXPECTED_SHA: '96b602d8ebfe829e10fbdae1e8378c22a75ec55a6323bbff75d8870af065d17f'
+      TAG: 'v1.0.0-desktop-preview.3'
     steps:
       - name: Verify and publish only the accepted Electron desktop package
         shell: bash
@@ -33,7 +33,7 @@ jobs:
           cd "$RUNNER_TEMP/verified"
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
           test -f smoke-receipt.txt
-          grep -F 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt)' smoke-receipt.txt
+          grep -F 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear' smoke-receipt.txt
           test -f WorkAsis-Desktop-Windows-x64.zip
           test -f WorkAsis-Desktop-Windows-x64.sha256
           test "$(awk 'NR==1 {print $1}' WorkAsis-Desktop-Windows-x64.sha256)" = "$EXPECTED_SHA"
@@ -48,6 +48,9 @@ jobs:
               assert any(n.endswith('/resources/app/main.cjs') for n in names), 'No Electron main entry'
               assert any(n.endswith('/resources/app/wire.cjs') for n in names), 'No portable IPC wire codec'
               assert not any(PurePosixPath(n).name in ('.env','.env.local','app.db','index.db') for n in names), 'Unexpected private data'
+              assert any(n.endswith('/node_modules/@deepseek-ai/dsh/lib/bin.js') for n in names), 'Missing pinned DSH SDK'
+              assert any(n.endswith('/resources/workasis-app/server/desktop-sdk/history-server.mjs') for n in names), 'Missing scoped MCP server'
+              assert not any('/resources/workasis-app/tests/desktop-sdk/' in n or PurePosixPath(n).name=='desktop-sdk.credentials.enc' for n in names), 'Unexpected synthetic test fixtures or credentials'
               print('ZIP member count',len(names))
           PY
           stat --format='Verified inner ZIP size: %s bytes' WorkAsis-Desktop-Windows-x64.zip
@@ -56,8 +59,8 @@ jobs:
           test "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name=="'"$TAG"'") | .id' | wc -l)" -eq 0
           gh release create "$TAG" WorkAsis-Desktop-Windows-x64.zip WorkAsis-Desktop-Windows-x64.sha256 \
             --target "$SOURCE_SHA" --draft --prerelease \
-            --title 'WorkAsis Windows x64 Electron 桌面预览版' \
-            --notes 'Windows x64 独立桌面预览版 2：修复 Obsidian 首次使用时的仓库选择及同名仓库误识别，Windows CI 使用隔离注册表文件及真实桌面原生跳转边界验证；实际 Obsidian 界面未验证。此版保留离线核心，AI SDK 接入尚未发布。完整解压后双击 WorkAsis.exe，不弹浏览器、不启动 TCP 监听、不更改系统代理。内置 Electron 与 Node.js，无须系统级 Node/npm/Docker。使用原本地 vault、SQLite 和 Obsidian，不设置同步。真实 Windows Server 2025 CI 已通过解压后的 Chromium 页面与故障代理、任务读写、重启持久化、零 TCP 监听验收；实际公司电脑尚未验证。升级前退出旧版启动器，勿同时运行。未签名预览版，须遵循企业软件与数据安全政策。'
+            --title 'WorkAsis Windows x64 AI 扩展桌面预览版' \
+            --notes 'Windows x64 AI 扩展桌面预览版 3：保留 Obsidian 修复与独立离线核心，内置固定 DSH SDK + 只读 MCP（不嵌入 DSH 网页）。在设置中可选启用 DeepSeek 官方 Flash/V4 Pro，凭据可由用户选择使用 Windows DPAPI 加密保存在本机或清除。真实 Windows EXE 已验证首页鼓励、跨历史复盘、重启、取消、结果校验、凭据恢复及清除；模型输出使用隔离合成响应，真实外部推理和公司电脑未验证。模型调用会向所配置服务发送本次授权资料，必须遵守组织数据安全政策。无需 AI 可使用更轻的预览版 2。完整解压后双击 WorkAsis.exe，不弹浏览器、不启动 TCP 监听、不更改系统代理。内置 Electron 与 Node.js，无须系统级 Node/npm/Docker。使用原本地 vault、SQLite 和 Obsidian，不设置同步。真实 Windows Server 2025 CI 已通过解压后的 Chromium 页面与故障代理、任务读写、重启持久化、零 TCP 监听验收；实际公司电脑尚未验证。升级前退出旧版启动器，勿同时运行。未签名预览版，须遵循企业软件与数据安全政策。'
           gh release download "$TAG" --pattern WorkAsis-Desktop-Windows-x64.zip --pattern WorkAsis-Desktop-Windows-x64.sha256 --dir "$RUNNER_TEMP/readback"
           cd "$RUNNER_TEMP/readback"
           echo "$EXPECTED_SHA  WorkAsis-Desktop-Windows-x64.zip" | sha256sum --check
