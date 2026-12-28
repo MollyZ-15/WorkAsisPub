@@ -5,6 +5,7 @@ import { appDbPath } from "@/lib/env";
 import { getAiEnabled, getAiEpoch } from "@/lib/settings/ai";
 import { vaultContext } from "./vault-context";
 import type { AgentGateway, AgentTool } from "./gateway";
+import { credentialStorage } from "./sdk-credential-ipc";
 import type { Domain } from "@/lib/mode";
 
 export interface SdkHistory {
@@ -15,25 +16,49 @@ export interface SdkHistory {
 }
 export interface SdkJobContext { history: SdkHistory; root: string }
 type SdkClient = InstanceType<typeof DesktopSdkClient>;
-type Job = { client: SdkClient; generation: string; domain: Domain; fingerprint: string; history: string; controller: AbortController; };
-type State = {key?: string; model: string; jobs: Map<string, Job>};
+type Job = { scoped:boolean; client: SdkClient; generation: string; domain: Domain; fingerprint: string; history: string; controller: AbortController; };
+type State = {key?: string; model: string; jobs: Map<string, Job>; cancelled:Map<string,number>; supported:boolean; remembered:boolean; unreadable?:boolean; initialized?:Promise<void>;configuration?:Promise<void>};
 const shared = globalThis as typeof globalThis & { __workasisDesktopSDK?: State };
-const state = (): State => shared.__workasisDesktopSDK ??= { model: "deepseek-flash", jobs: new Map() };
+const state = (): State => shared.__workasisDesktopSDK ??= { model: "deepseek-flash", jobs: new Map(),cancelled:new Map(),supported:false,remembered:false };
 export const desktopSdkEnabled = () => process.env.AGENT_BACKEND === "desktop-sdk";
 function key() { return state().key ?? process.env.WORKASIS_DEEPSEEK_API_KEY ?? ""; }
-export function desktopSdkConfiguration() { return { configured: !!key(), model: state().model }; }
+export function desktopSdkConfiguration() { return { configured: !!key(), model: state().model, secureStorage:state().supported, remembered:state().remembered, unreadable:state().unreadable??false }; }
+export async function initializeDesktopSdkCredentials() {
+  if(!desktopSdkEnabled()) return;
+  const current=state();
+  current.initialized ??= (async()=>{
+    try{
+      const stored=await credentialStorage("load");
+      current.supported=stored.supported;current.remembered=stored.remembered;current.unreadable=stored.unreadable;
+      if(stored.credential){current.key=stored.credential.key;current.model=stored.credential.model;}
+    }catch{ current.supported=false; }
+  })();
+  await current.initialized;
+}
 export function desktopSdkFingerprint() {
   return createHash("sha256").update(JSON.stringify([state().model,key()])).digest("hex");
 }
-export async function configureDesktopSdk(value: string, model: string) {
+export async function configureDesktopSdk(value: string, model: string, remember=false) {
+  const current=state();
+  const next=(current.configuration??Promise.resolve()).catch(()=>{}).then(()=>applyDesktopSdkConfiguration(value,model,remember));
+  current.configuration=next;
+  try{await next;}finally{if(current.configuration===next)current.configuration=undefined;}
+}
+async function applyDesktopSdkConfiguration(value: string, model: string, remember:boolean) {
   if (!["deepseek-flash","deepseek-v4-pro"].includes(model) || value.length > 512 || /[\r\n\0]/.test(value)) throw new Error("无效的 SDK 配置");
+  await initializeDesktopSdkCredentials();
+  const nextKey=value.trim();
+  if(remember&&!nextKey) throw new Error("不能记住空凭据");
+  // A failed secure write leaves the previous configured key untouched.
   await cancelDesktopSdk();
-  state().key = value.trim();
+  const status=await credentialStorage(remember?"save":"clear",remember?{key:nextKey,model}:undefined);
+  state().supported=status.supported;state().remembered=status.remembered;state().unreadable=false;
+  state().key = nextKey;
   state().model = model;
 }
 export async function cancelDesktopSdk() {
   const jobs = Array.from(state().jobs.entries());
-  for (const [id, job] of jobs) { state().jobs.delete(id); job.controller.abort(); }
+  for (const [id, job] of jobs) { state().jobs.delete(id); if(job.scoped) state().cancelled.set(id,Date.now()); job.controller.abort(); }
   await Promise.all(jobs.map(([,job])=>job.client.close().catch(()=>{})));
 }
 
@@ -45,6 +70,8 @@ export class DesktopSdkGateway implements AgentGateway {
   }
   async *chat(sessionId: string, message: string, domain: Domain = "life", signal?: AbortSignal, scope?: SdkJobContext): AsyncIterable<string> {
     const db = appDbPath();
+    for(const [id,at] of state().cancelled) if(Date.now()-at>10*60_000) state().cancelled.delete(id);
+    if (state().cancelled.has(sessionId)||state().configuration) throw new Error("AI 任务已取消或正在切换配置");
     if (!getAiEnabled(db) || !key()) throw new Error("请在设置中心配置并开启桌面 AI");
     const context = vaultContext(db);
     if (!context.ready || context.switching || (scope && path.resolve(scope.root) !== path.resolve(context.root))) throw new Error("当前目录 AI 暂停");
@@ -58,7 +85,7 @@ export class DesktopSdkGateway implements AgentGateway {
     const current = () => {
       const now = vaultContext(db);
       return now.ready && !now.switching && now.generation===context.generation &&
-        getAiEnabled(db) && getAiEpoch(db)===epoch && desktopSdkFingerprint()===fingerprint;
+        !state().configuration && getAiEnabled(db) && getAiEpoch(db)===epoch && desktopSdkFingerprint()===fingerprint;
     };
     let timer: ReturnType<typeof setInterval> | undefined;
     try {
@@ -69,7 +96,7 @@ export class DesktopSdkGateway implements AgentGateway {
       }
       if (!job) {
         if (state().jobs.size>=4) throw new Error("桌面 AI 正忙，请等待当前任务完成");
-        job={client:new DesktopSdkClient({key:key(),model:state().model,history,...(process.env.WORKASIS_SDK_SELFTEST === "1" ? {testPreload:path.resolve("tests/desktop-sdk/provider.cjs")} : {})}),generation:context.generation,domain,fingerprint,history:snapshot,controller};
+        job={scoped:!!scope,client:new DesktopSdkClient({key:key(),model:state().model,history,...(process.env.WORKASIS_SDK_SELFTEST === "1" ? {testPreload:path.resolve("tests/desktop-sdk/provider.cjs")} : {})}),generation:context.generation,domain,fingerprint,history:snapshot,controller};
         state().jobs.set(sessionId,job);
       }
       const active = job;

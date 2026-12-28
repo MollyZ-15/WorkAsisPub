@@ -18,6 +18,12 @@ global.fetch=async (resource,opts)=>{
   if(all.includes('CANCEL_FIXTURE')) await new Promise((resolve,reject)=>{const t=setTimeout(resolve,5000);opts.signal?.addEventListener('abort',()=>{clearTimeout(t);reject(new Error('cancelled'))},{once:true});});
   const usage={input_tokens:1,output_tokens:1};
   const common=[['message_start',{type:'message_start',message:{id:'fixture-message',type:'message',role:'assistant',model:'deepseek-flash',content:[],stop_reason:null,usage}}]];
+  if((all.includes('UNKNOWN_TOOL_FIXTURE')||all.includes('OUTSIDE_QUERY_FIXTURE'))&&!all.includes('tool_result')) {
+    return frames([...common,
+      ['content_block_start',{type:'content_block_start',index:0,content_block:{type:'tool_use',id:'fixture-invalid-tool',name:all.includes('UNKNOWN_TOOL_FIXTURE')?'bash':'mcp__workasis__read_history',input:{}}}],
+      ['content_block_delta',{type:'content_block_delta',index:0,delta:{type:'input_json_delta',partial_json:all.includes('UNKNOWN_TOOL_FIXTURE')?'{}':'{"from":"2026-11-01","to":"2026-12-31"}'}}],
+      ['content_block_stop',{type:'content_block_stop',index:0}],['message_delta',{type:'message_delta',delta:{stop_reason:'tool_use',stop_sequence:null},usage}],['message_stop',{type:'message_stop'}]]);
+  }
   if(all.includes('READ_FIXTURE_HISTORY')&&!all.includes('fixture-work-history')) {
     return frames([...common,
       ['content_block_start',{type:'content_block_start',index:0,content_block:{type:'tool_use',id:'fixture-tool',name:'mcp__workasis__read_history',input:{}}}],
@@ -32,6 +38,6 @@ global.fetch=async (resource,opts)=>{
     ['content_block_start',{type:'content_block_start',index:0,content_block:{type:'text',text:''}}],
     ['content_block_delta',{type:'content_block_delta',index:0,delta:{type:'text_delta',text:answer}}],
     ['content_block_stop',{type:'content_block_stop',index:0}],
-    ['message_delta',{type:'message_delta',delta:{stop_reason:'end_turn',stop_sequence:null},usage}],
+    ['message_delta',{type:'message_delta',delta:{stop_reason:all.includes('PARTIAL_OUTPUT_FIXTURE')?'max_tokens':'end_turn',stop_sequence:null},usage}],
     ['message_stop',{type:'message_stop'}]]);
 };

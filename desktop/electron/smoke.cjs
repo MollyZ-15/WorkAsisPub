@@ -33,6 +33,10 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   const sdkState=await api('/api/settings/ai');
   assert.equal(sdkState.enabled,false);
   assert.equal(sdkState.desktopSdk.configured,false);
+  assert.equal(sdkState.desktopSdk.remembered,false);
+  if(process.platform==='win32') assert.equal(sdkState.desktopSdk.secureStorage,true,'Windows DPAPI unavailable');
+  const secretFile=path.join(dataRoot,'desktop-sdk.credentials.enc');
+  assert.ok(!fs.existsSync(secretFile));
   await win.loadURL(ORIGIN+'/work/settings');
   await waitFor(win,'document.body.innerText.includes("桌面 AI（DSH SDK）")','SDK configuration card absent');
   assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("iframe"))'),false);
@@ -88,7 +92,11 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(r.status,200,JSON.stringify(r));return r.body;
   };
   assert.equal(await textApi('/api/encouragement'),'');
-  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'sk-fixture-not-real',model:'deepseek-flash'});
+  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'sk-fixture-not-real',model:'deepseek-flash',remember:process.platform==='win32'});
+  if(process.platform==='win32') {
+    assert.ok(fs.existsSync(secretFile));assert.ok(!fs.readFileSync(secretFile).includes('sk-fixture-not-real'));
+    assert.equal((await api('/api/settings/ai')).desktopSdk.remembered,true);
+  }
   await api('/api/settings/ai','POST',{enabled:true});
   assert.equal(await textApi('/api/encouragement'),'fixture reply');
   assert.equal(await textApi('/api/encouragement'),'fixture reply');
@@ -137,9 +145,15 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.ok((await api('/api/taskbook?domain=work')).document.plans.some(p=>p.id===id));
   assert.ok(fs.existsSync(path.join(dataRoot,'data','app.db')));
   assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,savedDraft);
-  assert.equal((await api('/api/settings/ai')).desktopSdk.configured,false);
+  const restarted=await api('/api/settings/ai');
+  assert.equal(restarted.enabled,false);
+  assert.equal(restarted.desktopSdk.configured,process.platform==='win32');
+  assert.equal(restarted.desktopSdk.remembered,process.platform==='win32');
+  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'',model:'deepseek-flash',remember:false});
+  assert.ok(!fs.existsSync(secretFile));
+  const cleared=await api('/api/settings/ai');assert.equal(cleared.desktopSdk.configured,false);assert.equal(cleared.desktopSdk.remembered,false);
   await stopBackend();
-  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt)';
+  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear';
   fs.writeFileSync(path.join(dataRoot,'smoke-receipt.txt'),receipt);
   console.log(receipt);
 }

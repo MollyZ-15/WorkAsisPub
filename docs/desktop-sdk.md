@@ -13,7 +13,10 @@ Windows 便携包的默认态是离线核心。Electron 与 Next 通过 IPC（�
   数据规则，不读取生活日记。
 - 安全：专用空 DSH_HOME，不继承用户 DSH profile，拒绝所有额外工具的执行；
   不允许 SDK/MCP 监听端口，不读取用户的 DSH 凭据或任意环境变量。
-  使用当前进程的 API Key 或显式专用启动环境变量；不写入数据库、日志、仓库，
+  使用当前进程的 API Key 或显式专用启动环境变量；可明确勾选「记住本机凭据」，
+  Electron 主进程通过 safeStorage（Windows DPAPI）加密独立文件，重启后恢复，
+  清除凭据同时禁用 AI、停止任务、删除加密文件；不可用时不降级到明文。
+  不写入数据库、日志、仓库，
   不绕过公司代理，不更改全局系统设置。网络推理将资料传给配置的模型服务，
   仅在组织政策允许的前提下启用。
 - SDK ACK 是入队回执，不是结果。只接受本次 user/message 对应的完整 turn/end，
@@ -30,5 +33,5 @@ Windows 便携包的默认态是离线核心。Electron 与 Next 通过 IPC（�
 验收：`node tests/desktop-sdk/sdk-smoke.mjs` 验证固定 SDK 初始化、唯一工具可见、
 实际工具调用、多轮、取消；`node tests/desktop-sdk/app-smoke.cjs`（先 build）
 验证实际生产 IPC 路由；Windows 构建在解压的 EXE 中测试真实 Chromium 设置、
-今日鼓励、历史复盘、重启与 Obsidian 跳转。合成模型只放入临时测试解压目录，
+今日鼓励、历史复盘、重启、实际 Windows DPAPI 加密保存/重启恢复/清除与 Obsidian 跳转。合成模型只放入临时测试解压目录，
 不随正式 ZIP 分发。

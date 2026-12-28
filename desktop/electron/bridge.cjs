@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { MAX_BODY, MAX_IN_FLIGHT, requestEnvelope } = require('./local-origin.cjs');
 const { encodeBytes, decodeBytes } = require('./wire.cjs');
 
-function startBridge({ nodePath, workerPath, appDir, env, log = console.error, startupTimeout = 120000 }) {
+function startBridge({ nodePath, workerPath, appDir, env, credentialStorage, log = console.error, startupTimeout = 120000 }) {
   const child = fork(workerPath, [appDir], {
     execPath: nodePath, cwd: appDir, env,
     windowsHide: true, serialization: 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -44,6 +44,19 @@ function startBridge({ nodePath, workerPath, appDir, env, log = console.error, s
   child.on('error', failAll);
   child.on('exit', code => failAll(new Error('Local backend exited: ' + code)));
   child.on('message', msg => {
+    if (msg.type === 'sdk-credential-request') {
+      if (typeof msg.id !== 'string') return;
+      try {
+        const method = ['load','save','clear'].includes(msg.action) ? msg.action : null;
+        if (!method) throw new Error('Invalid credential action');
+        if (!credentialStorage && msg.action === 'save') throw new Error('OS credential storage unavailable');
+        const result = credentialStorage ? credentialStorage[method](msg.value) : {supported:false,remembered:false};
+        transmit({type:'sdk-credential-response',id:msg.id,ok:true,result});
+      } catch {
+        try {transmit({type:'sdk-credential-response',id:msg.id,ok:false});} catch {}
+      }
+      return;
+    }
     if (msg.type === 'ready') { clearTimeout(startTimer); resolveReady(); return; }
     if (msg.type === 'fatal') { failAll(new Error(msg.error)); return; }
     const job = active.get(msg.id);

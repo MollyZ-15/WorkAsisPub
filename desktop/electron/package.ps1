@@ -13,7 +13,7 @@ $stage = Join-Path $dist 'WorkAsis-Desktop-Windows-x64'
 if (Test-Path $stage) { throw 'A clean build directory is required' }
 & $npm ci --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-& $node --test desktop/electron/memory-http.test.cjs
+& $node --test desktop/electron/memory-http.test.cjs desktop/electron/credential-storage.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
 & $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
 if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
@@ -52,7 +52,7 @@ $app = Join-Path $resources 'workasis-app'
 $runtime = Join-Path $resources 'runtime'
 New-Item -ItemType Directory -Path $shell,$app,$runtime -Force | Out-Null
 # Electron consumes the local main entry; only code and platform runtime in this folder.
-foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
+foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','credential-storage.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
 Set-Content (Join-Path $shell 'package.json') '{"name":"WorkAsis","version":"1.0.0","main":"main.cjs","private":true}' -Encoding ascii
 # Next's standalone tracing can copy runner-specific paths; install pinned production dependencies.
 Copy-Item 'package.json','package-lock.json','next.config.ts' -Destination $app

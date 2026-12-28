@@ -1,5 +1,9 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NEXT_PHASE === "phase-production-build" || process.env.NODE_ENV === "test" || process.env.VITEST) return;
+  if (process.env.AGENT_BACKEND === "desktop-sdk") {
+    const { initializeDesktopSdkCredentials } = await import("./lib/agent/desktop-sdk");
+    await initializeDesktopSdkCredentials();
+  }
   const { initializeCurrentVaultAi } = await import("./lib/vault/ai-startup");
   await initializeCurrentVaultAi();
   // 网站启动即拉起 AI 运行时(开关开才真拉;失败不落异常,状态经 /api/ai/config 上报)

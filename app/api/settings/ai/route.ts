@@ -1,4 +1,4 @@
-import { desktopSdkEnabled, desktopSdkConfiguration, configureDesktopSdk, cancelDesktopSdk } from "@/lib/agent/desktop-sdk";
+import { desktopSdkEnabled, desktopSdkConfiguration, configureDesktopSdk, cancelDesktopSdk, initializeDesktopSdkCredentials } from "@/lib/agent/desktop-sdk";
 import { auth } from "@/auth";
 import { ensureAIRuntime } from "@/lib/agent/ai-runtime";
 import { appDbPath } from "@/lib/env";
@@ -12,6 +12,7 @@ import { getAiEnabled, setAiEnabled } from "@/lib/settings/ai";
 export async function GET() {
   const session = await auth();
   if (session === null) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if(desktopSdkEnabled()) await initializeDesktopSdkCredentials();
   return Response.json({ enabled: getAiEnabled(appDbPath()), ...(desktopSdkEnabled() ? {desktopSdk: desktopSdkConfiguration()} : {}) });
 }
 
@@ -27,7 +28,9 @@ export async function POST(request: Request) {
   const requestBody = body as Record<string, unknown> | null;
   if (desktopSdkEnabled() && requestBody?.sdkConfiguration === true) {
     if (typeof requestBody.key !== "string" || typeof requestBody.model !== "string") return Response.json({error:"无效配置"}, {status:400});
-    try { await configureDesktopSdk(requestBody.key, requestBody.model); } catch { return Response.json({error:"无效配置"}, {status:400}); }
+    if(!requestBody.key.trim()) setAiEnabled(appDbPath(),false);
+    try { await configureDesktopSdk(requestBody.key, requestBody.model, requestBody.remember === true); } catch { return Response.json({error:"本机 AI 配置或加密存储失败，原凭据未覆盖"}, {status:400}); }
+    if(!desktopSdkConfiguration().configured) setAiEnabled(appDbPath(),false);
     return Response.json({ok:true,enabled:getAiEnabled(appDbPath()),desktopSdk:desktopSdkConfiguration()});
   }
   const enabled = requestBody?.enabled;

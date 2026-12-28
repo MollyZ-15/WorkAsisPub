@@ -6,7 +6,7 @@ import type { AIRuntimeState } from "@/lib/agent/ai-runtime";
 
 interface AiState {
   enabled: boolean;
-  desktopSdk?: {configured:boolean;model:string};
+  desktopSdk?: {configured:boolean;model:string;secureStorage:boolean;remembered:boolean;unreadable:boolean};
 }
 interface Health {
   ok: boolean;
@@ -192,6 +192,7 @@ export default function AiCard() {
 function DesktopSDKCard({state,refresh}:{state:AiState;refresh:()=>Promise<unknown>}) {
   const [key,setKey]=useState("");
   const [model,setModel]=useState(state.desktopSdk?.model ?? "deepseek-flash");
+  const [remember,setRemember]=useState(state.desktopSdk?.remembered??false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   async function send(body:Record<string,unknown>) {
@@ -214,12 +215,15 @@ function DesktopSDKCard({state,refresh}:{state:AiState;refresh:()=>Promise<unkno
   return <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-3">
     <h2 className="text-[15px] font-bold">桌面 AI（DSH SDK）</h2>
     <p className="text-sm text-[var(--muted-foreground)]">无需 DSH 网页或本地端口。默认关闭；启用后，鼓励和复盘会向 DeepSeek 官方模型发送相应任务的资料。请仅使用公司允许的模型和数据。未接入时，手动功能照常可用。</p>
-    <p className="text-sm">凭据：{state.desktopSdk?.configured ? "已配置" : "未配置"}；AI：{state.enabled ? "已开启" : "已关闭"}</p>
+    <p className="text-sm">凭据：{state.desktopSdk?.configured ? "已配置" : "未配置"}{state.desktopSdk?.remembered?"（本机加密记住）":""}；AI：{state.enabled ? "已开启" : "已关闭"}</p>
     <label className="block text-sm">模型 <select className="border rounded p-1" value={model} onChange={e=>setModel(e.target.value)}><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select></label>
-    <label className="block text-sm">API Key（仅当前软件进程，重启后清除）<input type="password" autoComplete="off" className="w-full border rounded p-2" value={key} onChange={e=>setKey(e.target.value)} placeholder="也可通过 WorkAsis 专用启动环境变量配置" /></label>
+    <label className="block text-sm">API Key（默认只用于当前软件进程）<input type="password" autoComplete="off" className="w-full border rounded p-2" value={key} onChange={e=>setKey(e.target.value)} placeholder="也可通过 WorkAsis 专用启动环境变量配置" /></label>
+    {state.desktopSdk?.secureStorage && <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} />记住本机凭据（操作系统加密）</label>}
+    {state.desktopSdk?.unreadable && <p role="alert" className="text-sm">原加密凭据无法解密。请清除后重新配置。</p>}
+    {!state.desktopSdk?.secureStorage && <p className="text-xs text-[var(--muted-foreground)]">当前系统加密存储不可用，凭据只保留在当前软件进程。</p>}
     <div className="flex flex-wrap gap-2 text-sm">
-      <button disabled={busy||!key.trim()} className="border rounded px-3 py-2" onClick={()=>void send({sdkConfiguration:true,key,model})}>配置凭据</button>
-      <button disabled={busy} className="border rounded px-3 py-2" onClick={()=>void send({sdkConfiguration:true,key:"",model})}>清除凭据</button>
+      <button disabled={busy||!key.trim()} className="border rounded px-3 py-2" onClick={()=>void send({sdkConfiguration:true,key,model,remember})}>配置凭据</button>
+      <button disabled={busy} className="border rounded px-3 py-2" onClick={()=>{setRemember(false);void send({sdkConfiguration:true,key:"",model,remember:false});}}>清除凭据</button>
       <button disabled={busy||(!state.enabled&&!state.desktopSdk?.configured)} className="border rounded px-3 py-2" onClick={()=>void send({enabled:!state.enabled})}>{state.enabled?"关闭 AI":"开启 AI（允许发送任务资料）"}</button>
       <button disabled={busy||!state.enabled||!state.desktopSdk?.configured} className="border rounded px-3 py-2" onClick={()=>void test()}>连接测试（仅发送测试词）</button>
     </div>

@@ -1,9 +1,10 @@
 'use strict';
-const { app, BrowserWindow, session, shell, dialog, Menu } = require('electron');
+const { app, BrowserWindow, session, shell, dialog, Menu, safeStorage } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { startBridge } = require('./bridge.cjs');
+const { createCredentialStorage } = require('./credential-storage.cjs');
 const { prepareEnvironment } = require('./runtime-env.cjs');
 const { ORIGIN, localUrl, isObsidianOpen } = require('./local-origin.cjs');
 const selfTest = process.argv.includes('--self-test');
@@ -31,7 +32,7 @@ function startBackend() {
   if (selfTest) { env.APPDATA = path.join(dataRoot, 'test-appdata'); env.HOME = path.join(dataRoot, 'test-home'); env.WORKASIS_SDK_SELFTEST='1'; delete env.WORKASIS_DEEPSEEK_API_KEY; for(const n of ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy','NO_PROXY','no_proxy']) delete env[n]; }
   backend = startBridge({
     appDir, nodePath, workerPath: path.join(__dirname,'worker.cjs'),
-    env, log,
+    env, credentialStorage:createCredentialStorage({safeStorage,dataRoot}), log,
   });
   backendExited = false;
   return backend.ready;
