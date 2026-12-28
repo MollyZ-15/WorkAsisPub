@@ -22,6 +22,13 @@ describe("obsidianUri", () => {
     );
   });
 
+  it("Windows 本地路径、中文和末尾反斜杠", () => {
+    expect(obsidianUri("C:\\Users\\demo\\工作 笔记\\")).toBe(
+      "obsidian://open?vault=" + encodeURIComponent("工作 笔记"),
+    );
+    expect(obsidianUri("D:\\")).toBeNull();
+  });
+
   it("空白路径返回 null", () => {
     expect(obsidianUri("")).toBeNull();
     expect(obsidianUri("   ")).toBeNull();

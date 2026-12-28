@@ -5,8 +5,8 @@
 export function obsidianUri(localPath: string): string | null {
   const trimmed = localPath.trim();
   if (trimmed === "") return null;
-  const name = trimmed.replace(/\/+$/, "").split("/").pop() ?? "";
-  if (name === "") return null;
+  const name = trimmed.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  if (name === "" || /^[A-Za-z]:$/.test(name)) return null;
   return `obsidian://open?vault=${encodeURIComponent(name)}`;
 }
 

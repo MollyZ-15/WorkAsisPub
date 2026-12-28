@@ -94,6 +94,11 @@ export default function VaultCard() {
   };
 
   const openObsidian = async () => {
+    if (!isMac) {
+      const uri = obsidianUri(data?.absolutePath ?? "");
+      if (uri !== null) window.location.href = uri;
+      return;
+    }
     setOpening(true);
     setError(null);
     try {
@@ -138,7 +143,7 @@ export default function VaultCard() {
     <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
       <h2 className="text-[15px] font-bold">数据位置</h2>
       <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-        markdown(日记/目标/模板等)的存放目录。指到 iCloud 等同步盘里的文件夹即可随盘在多端同步;改动立即生效,只切换位置,不搬移已有文件。留空保存 = 恢复默认(环境变量 VAULT_PATH)。保存会直接覆盖 AGENTS.md、CLAUDE.md、.workasis/data-guide.md 和 .workasis/ai-setup.json，不备份或合并。先停止旧目录 AI 任务并安全完成写入，再切换；旧会话保留为历史。
+        markdown(日记/目标/模板等)的本机存放目录。建议选择独立的本地文件夹；改动立即生效，只切换位置，不搬移已有文件。留空保存 = 恢复默认(环境变量 VAULT_PATH)。保存会直接覆盖 AGENTS.md、CLAUDE.md、.workasis/data-guide.md 和 .workasis/ai-setup.json，不备份或合并。先停止旧目录 AI 任务并安全完成写入，再切换；旧会话保留为历史。
       </p>
       {data !== undefined && (
         <p className="mt-2 text-xs break-all text-[var(--muted-foreground)]">
@@ -157,7 +162,9 @@ export default function VaultCard() {
             {opening ? "打开中…" : "在 Obsidian 中打开"}
           </button>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            首次使用会先请求退出 Obsidian(用于注册此目录为仓库),请在弹出确认时允许;之后点击即为直接打开。
+            {isMac
+              ? "首次使用会先请求退出 Obsidian（用于注册此目录为仓库），请在弹出确认时允许；之后点击即可打开。"
+              : "首次请在本机 Obsidian 中将当前目录打开为仓库。之后可通过本按钮跳转；无需同步或 Ignis。"}
           </p>
         </>
       )}
@@ -176,17 +183,17 @@ export default function VaultCard() {
         <input
           value={input}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="~/Library/Mobile Documents/com~apple~CloudDocs/WorkAsis"
+          placeholder={data?.absolutePath ?? "请输入本机 vault 的完整绝对路径"}
           className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-xs"
         />
-        <button
+        {isMac && <button
           type="button"
           onClick={() => void pick()}
           disabled={picking}
           className="shrink-0 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
         >
           {picking ? "选择中…" : "选择文件夹"}
-        </button>
+        </button>}
         <button
           type="submit"
           disabled={saving || (input.trim() === current && data?.aiSetup?.ready !== false && !error)}

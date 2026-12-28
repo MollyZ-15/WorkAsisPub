@@ -11,6 +11,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const abs = path.resolve(expandHome(vaultPath()));
-  const name = abs.replace(/\/+$/, "").split("/").pop() ?? "";
+  const name = path.basename(abs);
   return Response.json({ name });
 }

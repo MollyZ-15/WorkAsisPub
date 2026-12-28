@@ -111,7 +111,7 @@ sealed class LocalServer : IDisposable
         var baseDir = AppContext.BaseDirectory;
         var node = Path.Combine(baseDir, "runtime", "node.exe");
         var app = Path.Combine(baseDir, "app");
-        if (!File.Exists(node) || !File.Exists(Path.Combine(app, "server.js")))
+        if (!File.Exists(node) || !File.Exists(Path.Combine(app, "node_modules", "next", "dist", "bin", "next")))
             throw new InvalidOperationException("安装包不完整。请先解压全部文件，不要只复制 WorkAsis.exe。");
         Directory.CreateDirectory(Path.Combine(DataRoot, "vault"));
         Directory.CreateDirectory(Path.Combine(DataRoot, "data"));
@@ -121,7 +121,12 @@ sealed class LocalServer : IDisposable
         listener.Stop();
         instance = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var info = new ProcessStartInfo(node) { WorkingDirectory = app, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        info.ArgumentList.Add("server.js");
+        info.ArgumentList.Add(Path.Combine(app, "node_modules", "next", "dist", "bin", "next"));
+        info.ArgumentList.Add("start");
+        info.ArgumentList.Add("--hostname");
+        info.ArgumentList.Add("127.0.0.1");
+        info.ArgumentList.Add("--port");
+        info.ArgumentList.Add(Port.ToString());
         // Explicit allowlist: never inherit developer toolchain or integration credentials.
         info.Environment.Clear();
         foreach (var key in new[] { "SystemRoot", "WINDIR", "ComSpec", "TEMP", "TMP", "USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA", "ProgramData", "USERNAME", "USERDOMAIN", "OS", "SystemDrive" })
@@ -260,7 +265,15 @@ static class SelfTest
                 using var ai = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/settings/ai"));
                 Require(!ai.RootElement.GetProperty("enabled").GetBoolean(), "AI must start disabled");
                 using var vault = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/settings/vault"));
-                Require(vault.RootElement.GetProperty("absolutePath").GetString() == Path.Combine(root, "vault"), "wrong data directory");
+                Require(string.Equals(vault.RootElement.GetProperty("absolutePath").GetString(), Path.Combine(root, "vault"), StringComparison.OrdinalIgnoreCase), "wrong data directory");
+                using var vaultName = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/vault-name"));
+                Require(vaultName.RootElement.GetProperty("name").GetString() == "vault", "Windows Obsidian vault name incorrect");
+                var separate = Path.Combine(root, "工作 笔记");
+                Directory.CreateDirectory(separate);
+                using var changedVault = await client.PutAsJsonAsync(app.Url + "/api/settings/vault", new { path = separate, obsidianLocalPath = separate });
+                changedVault.EnsureSuccessStatusCode();
+                using var switched = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/vault-name"));
+                Require(switched.RootElement.GetProperty("name").GetString() == "工作 笔记", "custom Obsidian vault name incorrect");
                 using var saved = await client.PutAsJsonAsync(app.Url + "/api/settings/profile", new { name = testName });
                 saved.EnsureSuccessStatusCode();
                 using var rejected = new HttpRequestMessage(HttpMethod.Put, app.Url + "/api/settings/profile") { Content = JsonContent.Create(new { name = "BAD" }) };
@@ -281,6 +294,8 @@ static class SelfTest
                 using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
                 using var profile = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/settings/profile"));
                 Require(profile.RootElement.GetProperty("name").GetString() == testName, "settings not persisted");
+                using var persistedVault = JsonDocument.Parse(await client.GetStringAsync(app.Url + "/api/settings/vault"));
+                Require(string.Equals(persistedVault.RootElement.GetProperty("absolutePath").GetString(), Path.Combine(root, "工作 笔记"), StringComparison.OrdinalIgnoreCase), "custom vault not persisted");
                 Require(File.Exists(Path.Combine(root, "data", "app.db")), "missing app.db");
                 Require(Directory.Exists(Path.Combine(root, "vault")), "missing vault");
             }
