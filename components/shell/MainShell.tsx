@@ -8,9 +8,11 @@ import ChatFab from "@/components/shell/ChatFab";
 export default function MainShell({
   children,
   initialAiEnabled,
+  desktopSdk=false,
 }: {
   children: React.ReactNode;
   initialAiEnabled: boolean;
+  desktopSdk?: boolean;
 }) {
   const pathname = usePathname();
   const taskbook = pathname === "/taskbook" || pathname === "/work/taskbook";
@@ -21,7 +23,7 @@ export default function MainShell({
         {children}
       </main>
       <BottomTabs />
-      <ChatFab initialEnabled={initialAiEnabled} />
+      {!desktopSdk && <ChatFab initialEnabled={initialAiEnabled} />}
     </div>
   );
 }

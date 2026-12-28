@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { vaultContext } from "@/lib/agent/vault-context";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -18,6 +20,15 @@ export interface ReviewDraft {
   updatedAt: string;
 }
 
+// Historical unscoped drafts are retained but not exposed to another desktop vault.
+function storageId(dbPath:string,id:string):string {
+  if(process.env.AGENT_BACKEND!=="desktop-sdk") return id;
+  const current=vaultContext(dbPath);
+  if(!current.root||current.switching) throw new Error("复盘数据目录暂不可用");
+  const canonical=path.resolve(current.root);
+  const root=process.platform==="win32"?canonical.toLowerCase():canonical;
+  return `desktop:${createHash("sha256").update(root).digest("hex")}:${id}`;
+}
 function openReviewDb(dbPath: string): Database.Database {
   if (dbPath !== ":memory:") {
     mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
@@ -46,12 +57,12 @@ export function getDraft(dbPath: string, id: string): ReviewDraft | null {
   try {
     const row = db
       .prepare("SELECT * FROM review_drafts WHERE id = ?")
-      .get(id) as
+      .get(storageId(dbPath,id)) as
       | { id: string; kind: string; content: string; status: string; suggestion: string | null; updated_at: string }
       | undefined;
     if (!row) return null;
     return {
-      id: row.id,
+      id,
       kind: row.kind === "year" ? "year" : row.kind === "month" ? "month" : "week",
       content: row.content,
       status: row.status === "confirmed" ? "confirmed" : "draft",
@@ -70,6 +81,7 @@ export function saveDraft(
   content: string,
   onlyIfMissingAtRevision?: number,
 ): void {
+  id=storageId(dbPath,id);
   const db = openReviewDb(dbPath);
   try {
     if (onlyIfMissingAtRevision !== undefined) {
@@ -93,6 +105,7 @@ export function saveDraft(
 
 /** Retained separately so automatic drafting cannot undo a user's discard. */
 export function discardRevision(dbPath: string, id: string): number {
+  id=storageId(dbPath,id);
   const db = openReviewDb(dbPath);
   try {
     const row = db.prepare("SELECT revision FROM review_discards WHERE id = ?")
@@ -104,6 +117,7 @@ export function discardRevision(dbPath: string, id: string): number {
 }
 
 export function discardDraft(dbPath: string, id: string, includeConfirmed = false): void {
+  id=storageId(dbPath,id);
   const db = openReviewDb(dbPath);
   try {
     db.transaction(() => {
@@ -117,6 +131,7 @@ export function discardDraft(dbPath: string, id: string, includeConfirmed = fals
 }
 
 export function setReviewSuggestion(dbPath: string, id: string, revision: number, content: string, raw: string): boolean {
+  id=storageId(dbPath,id);
   const db = openReviewDb(dbPath);
   try {
     return db.prepare(`UPDATE review_drafts SET suggestion = ?
@@ -135,6 +150,7 @@ export function markConfirmed(
   suggestion: string | null
 ): void {
   const kind: ReviewKind = id.includes("-W") ? "week" : id.includes("-") ? "month" : "year";
+  id=storageId(dbPath,id);
   const db = openReviewDb(dbPath);
   try {
     db.prepare(

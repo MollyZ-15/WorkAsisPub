@@ -6,6 +6,7 @@ import type { AIRuntimeState } from "@/lib/agent/ai-runtime";
 
 interface AiState {
   enabled: boolean;
+  desktopSdk?: {configured:boolean;model:string};
 }
 interface Health {
   ok: boolean;
@@ -109,6 +110,7 @@ export default function AiCard() {
     }
   };
 
+  if (data?.desktopSdk) return <DesktopSDKCard state={data} refresh={mutate} />;
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
       <div className="flex items-center justify-between gap-2">
@@ -185,4 +187,43 @@ export default function AiCard() {
       )}
     </section>
   );
+}
+
+function DesktopSDKCard({state,refresh}:{state:AiState;refresh:()=>Promise<unknown>}) {
+  const [key,setKey]=useState("");
+  const [model,setModel]=useState(state.desktopSdk?.model ?? "deepseek-flash");
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  async function send(body:Record<string,unknown>) {
+    setBusy(true);setMessage("");
+    try {
+      const response=await fetch("/api/settings/ai",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+      if(!response.ok) throw new Error((await response.json()).error ?? "操作失败");
+      setKey("");await refresh();setMessage("已保存");
+    }catch(e){setMessage(e instanceof Error ? e.message : "操作失败");}
+    finally{setBusy(false);}
+  }
+  async function test(){
+    setBusy(true);setMessage("");
+    try {
+      const r=await fetch("/api/ai/health");
+      const data=await r.json();
+      setMessage(data.ok?"真实模型试运行通过":data.failures?.join("；")??"模型连接失败");
+    }catch{setMessage("模型连接失败");}finally{setBusy(false);}
+  }
+  return <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-3">
+    <h2 className="text-[15px] font-bold">桌面 AI（DSH SDK）</h2>
+    <p className="text-sm text-[var(--muted-foreground)]">无需 DSH 网页或本地端口。默认关闭；启用后，鼓励和复盘会向 DeepSeek 官方模型发送相应任务的资料。请仅使用公司允许的模型和数据。未接入时，手动功能照常可用。</p>
+    <p className="text-sm">凭据：{state.desktopSdk?.configured ? "已配置" : "未配置"}；AI：{state.enabled ? "已开启" : "已关闭"}</p>
+    <label className="block text-sm">模型 <select className="border rounded p-1" value={model} onChange={e=>setModel(e.target.value)}><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select></label>
+    <label className="block text-sm">API Key（仅当前软件进程，重启后清除）<input type="password" autoComplete="off" className="w-full border rounded p-2" value={key} onChange={e=>setKey(e.target.value)} placeholder="也可通过 WorkAsis 专用启动环境变量配置" /></label>
+    <div className="flex flex-wrap gap-2 text-sm">
+      <button disabled={busy||!key.trim()} className="border rounded px-3 py-2" onClick={()=>void send({sdkConfiguration:true,key,model})}>配置凭据</button>
+      <button disabled={busy} className="border rounded px-3 py-2" onClick={()=>void send({sdkConfiguration:true,key:"",model})}>清除凭据</button>
+      <button disabled={busy||(!state.enabled&&!state.desktopSdk?.configured)} className="border rounded px-3 py-2" onClick={()=>void send({enabled:!state.enabled})}>{state.enabled?"关闭 AI":"开启 AI（允许发送任务资料）"}</button>
+      <button disabled={busy||!state.enabled||!state.desktopSdk?.configured} className="border rounded px-3 py-2" onClick={()=>void test()}>连接测试（仅发送测试词）</button>
+    </div>
+    {message && <p role="status" className="text-sm">{message}</p>}
+    <p className="text-xs text-[var(--muted-foreground)]">复盘仅允许查询该任务范围内的只读历史快照。不会自动同步、写入日记、运行命令或修改系统代理。</p>
+  </section>;
 }

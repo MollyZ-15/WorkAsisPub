@@ -8,6 +8,10 @@ WorkAsis 桌面版（Windows x64，预览版）
 桌面界面通过应用内部 IPC 访问业务逻辑；虚拟地址 workasis.invalid
 仅在软件内部使用，不是网络服务地址。不监听 TCP 端口，不改系统代理。
 核心功能离线运行，不配置任何同步。AI、外部服务默认关闭。
+AI 可选：设置中心 → 桌面 AI（DSH SDK）→ 配置 DeepSeek API Key → 显式开启。
+凭据仅在进程内保留，也可由获准的 WorkAsis 专用启动环境变量 WORKASIS_DEEPSEEK_API_KEY 提供。
+开启后今日鼓励与手动复盘会把本次所需资料发送至 DeepSeek 官方模型，
+仅在公司许可时使用；不嵌入 DSH 网页，不运行 Shell，复盘历史工具仅查本次范围。
 数据默认保存在 %LOCALAPPDATA%\WorkAsisPub\：
   vault\       Markdown 笔记和任务
   data\app.db  应用数据库

@@ -1,5 +1,6 @@
 import { activeAiExecutions, activeRuntimeExecutions, activeSessionExecutions, vaultContext } from "./vault-context";
 import { appDbPath } from "@/lib/env";
+import { cancelDesktopSdk, desktopSdkEnabled } from "./desktop-sdk";
 import { getAiEnabled } from "@/lib/settings/ai";
 
 export async function cancelNativeExecutions(sessionId?: string): Promise<void> {
@@ -31,8 +32,9 @@ export async function cancelNativeExecutions(sessionId?: string): Promise<void> 
 
 export async function drainVaultExecutions(db: string, cancel = cancelNativeExecutions, waitMs = 15_000): Promise<void> {
   // An initialized native runtime can own jobs between model/tool leases.
-  const native = activeRuntimeExecutions(db) > 0 ||
-    (process.env.AGENT_BACKEND === "dsh" && !!vaultContext(db).generation && getAiEnabled(db));
+  if (desktopSdkEnabled()) await cancelDesktopSdk();
+  const native = !desktopSdkEnabled() && (activeRuntimeExecutions(db) > 0 ||
+    (process.env.AGENT_BACKEND === "dsh" && !!vaultContext(db).generation && getAiEnabled(db)));
   if (native) await cancel();
   const deadline = Date.now() + waitMs;
   while (activeAiExecutions(db)) {

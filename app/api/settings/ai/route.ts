@@ -1,3 +1,4 @@
+import { desktopSdkEnabled, desktopSdkConfiguration, configureDesktopSdk, cancelDesktopSdk } from "@/lib/agent/desktop-sdk";
 import { auth } from "@/auth";
 import { ensureAIRuntime } from "@/lib/agent/ai-runtime";
 import { appDbPath } from "@/lib/env";
@@ -11,7 +12,7 @@ import { getAiEnabled, setAiEnabled } from "@/lib/settings/ai";
 export async function GET() {
   const session = await auth();
   if (session === null) return Response.json({ error: "unauthorized" }, { status: 401 });
-  return Response.json({ enabled: getAiEnabled(appDbPath()) });
+  return Response.json({ enabled: getAiEnabled(appDbPath()), ...(desktopSdkEnabled() ? {desktopSdk: desktopSdkConfiguration()} : {}) });
 }
 
 export async function POST(request: Request) {
@@ -23,11 +24,19 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "请求体须为 JSON" }, { status: 400 });
   }
-  const enabled = (body as Record<string, unknown> | null)?.enabled;
+  const requestBody = body as Record<string, unknown> | null;
+  if (desktopSdkEnabled() && requestBody?.sdkConfiguration === true) {
+    if (typeof requestBody.key !== "string" || typeof requestBody.model !== "string") return Response.json({error:"无效配置"}, {status:400});
+    try { await configureDesktopSdk(requestBody.key, requestBody.model); } catch { return Response.json({error:"无效配置"}, {status:400}); }
+    return Response.json({ok:true,enabled:getAiEnabled(appDbPath()),desktopSdk:desktopSdkConfiguration()});
+  }
+  const enabled = requestBody?.enabled;
   if (typeof enabled !== "boolean") {
     return Response.json({ error: "字段 enabled 须为布尔值" }, { status: 400 });
   }
+  if (desktopSdkEnabled() && enabled && !desktopSdkConfiguration().configured) return Response.json({error:"请先配置 API Key"}, {status:400});
   setAiEnabled(appDbPath(), enabled);
+  if (desktopSdkEnabled() && !enabled) await cancelDesktopSdk();
   // 拨开开关的瞬间即拉起运行时(单飞,不阻塞响应;悬浮球轮询接管后续状态)
   if (enabled) void ensureAIRuntime().catch(() => {});
   return Response.json({ ok: true, enabled });

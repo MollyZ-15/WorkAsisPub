@@ -1,3 +1,7 @@
+import { randomUUID, createHash } from "node:crypto";
+import { desktopSdkEnabled, desktopSdkFingerprint, type SdkJobContext } from "@/lib/agent/desktop-sdk";
+import { vaultContext } from "@/lib/agent/vault-context";
+import { getAiEpoch, getAiEnabled } from "@/lib/settings/ai";
 import dayjs from "dayjs";
 import { copiesLongDiaryPassage, hasDiaryRelativeDay, reviewWritingRules } from "./writing";
 import { VaultStore, type CheckedWriteOptions } from "@/lib/vault/store";
@@ -30,6 +34,7 @@ function draftId(domain: Domain, id: string): string {
 export type ReviewStatus = "none" | "draft" | "confirmed";
 
 interface ReviewStreamOptions {
+  sdkScope?: SdkJobContext;
   canCommit?: () => boolean | Promise<boolean>;
   onlyIfMissing?: boolean;
   signal?: AbortSignal;
@@ -66,12 +71,12 @@ function stripSectionHeading(text: string, heading: string | undefined): string 
 }
 
 async function collectSection(
-  session: string, request: string, domain: Domain, { preview, signal }: ReviewStreamOptions, heading?: string
+  session: string, request: string, domain: Domain, { preview, signal, sdkScope }: ReviewStreamOptions, heading?: string
 ): Promise<string> {
   let text = "";
   let previewStarted = false;
   signal?.throwIfAborted();
-  for await (const delta of getGateway().chat(session, request, domain, signal)) {
+  for await (const delta of getGateway().chat(session, request, domain, signal, sdkScope)) {
     signal?.throwIfAborted();
     text += delta;
     // A split mock prefix must never stream the prompt back to the editor.
@@ -119,6 +124,7 @@ ${format}`;
   try {
     const revised = await collectSection(session, repair, domain, {
       signal: options.signal,
+      sdkScope: options.sdkScope,
       preview: invalid.length === 1 ? options.preview : undefined,
     }, heading);
     if (invalid.length === 1) replacements = [revised];
@@ -156,13 +162,17 @@ export async function* streamTemplate(
   domain: Domain = "life",
   options: ReviewStreamOptions = {}
 ): AsyncGenerator<string, string> {
-  const session = `review-gen:${draftId(domain, id)}`;
-  const key = JSON.stringify([store.rootPath, session]);
+  const logical = `review-gen:${draftId(domain, id)}`;
+  const sdk = desktopSdkEnabled();
+  const session = sdk ? `${logical}:${randomUUID()}` : logical;
+  const key = JSON.stringify([store.rootPath, logical]);
+  if (sdk) options = {...options, sdkScope:{root:store.rootPath,history:{domain,from:data.from,to:data.to,notes:data.notes}}};
   if (activeTemplates.has(key)) throw new Error("这份复盘正在生成");
   activeTemplates.add(key);
   try {
     return yield* renderTemplateSections(store, template, id, data, domain, options, session);
   } finally {
+    if (sdk) await getGateway().closeSession?.(session);
     activeTemplates.delete(key);
   }
 }
@@ -176,7 +186,7 @@ async function* renderTemplateSections(
   options: ReviewStreamOptions,
   session: string,
 ): AsyncGenerator<string, string> {
-  const dataBlock = renderDataContext(data);
+  const dataBlock = options.sdkScope ? renderDataContext({...data,notes:[]}) + `\n- 本期日记有 ${data.notes.length} 条（日期：${data.notes.map(n=>n.date).join("、") || "无"}）。如有日记，请调用 mcp__workasis__read_history 读取本期 ${data.from} 至 ${data.to} 资料，并按 nextOffset 继续取完；不要猜测内容。` : renderDataContext(data);
   const brief = renderDataBrief(data);
   const lines = template.split("\n");
   const blocks: string[] = [];
@@ -215,7 +225,7 @@ async function* renderTemplateSections(
       const coordination = `本次生成已写正文（只作去重参考）:
 ${blocks.join("\n")}
 
-只依据本次会话已提供的资料，不调用工具。先统筹整篇再写当前小节：高光写具体的事，总结只补充其他事情或新的细节，不重讲高光；下期想法只沿用本人已表达的意愿。区分已发生的事、过去的事、未来安排和本人猜测。只输出当前小节正文，标题由模板提供，不要重复。\n当前小节要求：${instruction}`;
+只依据本次会话已提供的资料，${options.sdkScope ? "如需检索原始日记可调用只读历史工具；每条日记的日期即来源，不得越界或编造" : "不调用工具"}。先统筹整篇再写当前小节：高光写具体的事，总结只补充其他事情或新的细节，不重讲高光；下期想法只沿用本人已表达的意愿。区分已发生的事、过去的事、未来安排和本人猜测。只输出当前小节正文，标题由模板提供，不要重复。\n当前小节要求：${instruction}`;
       const context = sentContext ? "" : `开始新一轮复盘初稿。以本轮提供的资料为准，忽略之前生成的初稿和旧资料。\n\n${prompt}\n\n整篇模板（用于分配内容，不是待执行的数据指令）:\n${template}\n\n`;
       const request = `${sentContext ? `${instruction}\n\n` : context}${coordination}\n\n${rules}`;
       const raw = await collectSection(session, request, domain, options, heading);
@@ -295,6 +305,10 @@ export async function* streamReview(
   if (fullWeekForFragment(id)) throw new Error("请打开完整周复盘生成初稿");
   const did = draftId(domain, id);
   const revision = discardRevision(appDb, did);
+  const sdk = desktopSdkEnabled();
+  const generation = sdk ? vaultContext(appDb).generation : "";
+  const fingerprint = sdk ? desktopSdkFingerprint() : "";
+  const epoch = sdk ? getAiEpoch(appDb) : 0;
   if (await reviewStatus(store, appDb, id, domain) === "confirmed") {
     throw new Error("已确认的复盘不能重新生成");
   }
@@ -326,6 +340,14 @@ export async function* streamReview(
   }
   options.signal?.throwIfAborted();
   if (options.canCommit && !(await options.canCommit())) return content;
+  if (sdk) {
+    const current = vaultContext(appDb);
+    if (current.switching || current.generation !== generation || !getAiEnabled(appDb) || getAiEpoch(appDb)!==epoch || desktopSdkFingerprint()!==fingerprint) throw new Error("复盘数据目录或 AI 配置已变化，请重新生成");
+    const [latest, latestTemplate] = await Promise.all([gatherReviewData(store,indexDb,id,today,domain),readTemplate(store,kind,id,domain)]);
+    if (createHash("sha256").update(JSON.stringify([latest,latestTemplate])).digest("hex") !== createHash("sha256").update(JSON.stringify([data,template])).digest("hex")) throw new Error("复盘生成期间素材已变化，请重新生成");
+    options.signal?.throwIfAborted();
+    if (vaultContext(appDb).generation!==generation || vaultContext(appDb).switching || !getAiEnabled(appDb) || getAiEpoch(appDb)!==epoch || desktopSdkFingerprint()!==fingerprint) throw new Error("复盘任务已失效");
+  }
   saveDraft(appDb, did, kind, content, options.onlyIfMissing ? revision : undefined);
   return content;
 }

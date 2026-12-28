@@ -30,7 +30,13 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(result.status,200,JSON.stringify(result));
     return result.body;
   };
-  assert.equal((await api('/api/settings/ai')).enabled,false);
+  const sdkState=await api('/api/settings/ai');
+  assert.equal(sdkState.enabled,false);
+  assert.equal(sdkState.desktopSdk.configured,false);
+  await win.loadURL(ORIGIN+'/work/settings');
+  await waitFor(win,'document.body.innerText.includes("桌面 AI（DSH SDK）")','SDK configuration card absent');
+  assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("iframe"))'),false);
+  await win.loadURL(ORIGIN+'/work');
   assert.equal((await api('/api/settings/vault')).absolutePath,path.join(dataRoot,'vault'));
   await api('/api/settings/vault','PUT',{path:customVault,obsidianLocalPath:customVault});
   assert.equal((await api('/api/vault-name')).name,'工作 笔记');
@@ -75,6 +81,37 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     console.log('PASS: first-run Obsidian chooser, copyable exact path, duplicate basename isolation, registered vault ID, read-only registry, native navigation receipt');
     await win.loadURL(ORIGIN + '/work');
   }
+  // Use only the test provider copied into the extracted temporary directory.
+  const textApi=async (url,method='GET',data)=>{
+    const code=`(async()=>{const r=await fetch(${JSON.stringify(url)},${JSON.stringify({method,headers:{'content-type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})})});return {status:r.status,body:await r.text()}})()`;
+    const r=await win.webContents.executeJavaScript(code);
+    assert.equal(r.status,200,JSON.stringify(r));return r.body;
+  };
+  assert.equal(await textApi('/api/encouragement'),'');
+  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'sk-fixture-not-real',model:'deepseek-flash'});
+  await api('/api/settings/ai','POST',{enabled:true});
+  assert.equal(await textApi('/api/encouragement'),'fixture reply');
+  assert.equal(await textApi('/api/encouragement'),'fixture reply');
+  await win.loadURL(ORIGIN+'/');
+  await waitFor(win,'document.body.innerText.includes("fixture reply")','Daily encouragement not rendered');
+  await api('/api/notes','POST',{date:'2026-12-10',text:'fixture-work-history'});
+  await api('/api/notes','POST',{date:'2026-11-10',text:'OUTSIDE_PERIOD_DECOY'});
+  await api('/api/review/template','PUT',{kind:'month',domain:'life',content:'# 月复盘\n{{ai:READ_FIXTURE_HISTORY}}\n{{ai:FOLLOWUP_FIXTURE}}'});
+  const generated=await textApi('/api/review/generate','POST',{id:'2026-12',domain:'life'});
+  assert.ok(generated.includes('verified history')&&generated.includes('follow-up retained history'),generated);
+  assert.ok(!generated.includes('OUTSIDE_PERIOD_DECOY'));
+  const savedDraft=(await api('/api/review?id=2026-12&domain=life')).draft;
+  assert.ok(savedDraft.includes('verified history')&&savedDraft.includes('follow-up retained history'));
+  assert.equal((await api('/api/review?id=2026-12&domain=work')).draft,null);
+  const secondVault=path.join(dataRoot,'隔离数据目录');fs.mkdirSync(secondVault);
+  await api('/api/settings/vault','PUT',{path:secondVault});
+  assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,null);
+  await api('/api/settings/vault','PUT',{path:customVault});
+  assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,savedDraft);
+  await api('/api/settings/ai','POST',{enabled:false});
+  assert.equal(await textApi('/api/encouragement'),'');
+  await win.loadURL(ORIGIN+'/work');
+  console.log('PASS: packaged SDK desktop opt-in, actual daily encouragement UI/cache, multi-turn scoped history review, saved draft readback and domain isolation');
   await api('/api/settings/profile','PUT',{name});
   const t = await api('/api/taskbook?domain=work');
   const id = randomUUID();
@@ -99,6 +136,8 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.equal((await api('/api/settings/vault')).absolutePath,customVault);
   assert.ok((await api('/api/taskbook?domain=work')).document.plans.some(p=>p.id===id));
   assert.ok(fs.existsSync(path.join(dataRoot,'data','app.db')));
+  assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,savedDraft);
+  assert.equal((await api('/api/settings/ai')).desktopSdk.configured,false);
   await stopBackend();
   const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt)';
   fs.writeFileSync(path.join(dataRoot,'smoke-receipt.txt'),receipt);

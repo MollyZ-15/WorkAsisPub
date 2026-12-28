@@ -17,10 +17,16 @@ if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
 & $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
 if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
+& $node tests/desktop-sdk/sdk-smoke.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK MCP smoke failed' }
+& $npm run typecheck
+if ($LASTEXITCODE -ne 0) { throw 'Typecheck failed' }
 & $npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed' }
 & $node desktop/electron/bridge-smoke.cjs
 if ($LASTEXITCODE -ne 0) { throw 'Real production build IPC smoke test failed' }
+& $node tests/desktop-sdk/app-smoke.cjs
+if ($LASTEXITCODE -ne 0) { throw 'Real SDK application IPC smoke failed' }
 Push-Location $PSScriptRoot
 try {
   & $npm ci --no-audit --no-fund
@@ -54,6 +60,8 @@ Copy-Item '.next' (Join-Path $app '.next') -Recurse -Force
 if (Test-Path (Join-Path $app '.next/cache')) { Remove-Item (Join-Path $app '.next/cache') -Recurse -Force }
 Get-ChildItem (Join-Path $app '.next') -Recurse -File -Filter '*.nft.json' | Remove-Item -Force
 Copy-Item 'public' (Join-Path $app 'public') -Recurse -Force
+New-Item -ItemType Directory -Path (Join-Path $app 'server') -Force | Out-Null
+Copy-Item 'server/desktop-sdk' (Join-Path $app 'server/desktop-sdk') -Recurse -Force
 Push-Location $app
 try {
   & $npm ci --omit=dev --no-audit --no-fund
@@ -71,6 +79,15 @@ $unpacked = Join-Path $env:RUNNER_TEMP ('WorkAsis 桌面包 ' + [Guid]::NewGuid(
 New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
 [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
 $exe = Join-Path $unpacked 'WorkAsis-Desktop-Windows-x64/WorkAsis.exe'
+$extractedApp = Join-Path $unpacked 'WorkAsis-Desktop-Windows-x64/resources/workasis-app'
+$extractedNode = Join-Path $unpacked 'WorkAsis-Desktop-Windows-x64/resources/runtime/node.exe'
+New-Item -ItemType Directory -Path (Join-Path $extractedApp 'tests') -Force | Out-Null
+Copy-Item 'tests/desktop-sdk' (Join-Path $extractedApp 'tests/desktop-sdk') -Recurse -Force
+Push-Location $extractedApp
+try {
+  & $extractedNode tests/desktop-sdk/sdk-smoke.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'Extracted pinned SDK MCP smoke failed' }
+} finally { Pop-Location }
 $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput (Join-Path $dist 'smoke-stdout.txt') -RedirectStandardError (Join-Path $dist 'smoke-stderr.txt')
 if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'Electron packaged smoke timed out' }
 $p.Refresh()

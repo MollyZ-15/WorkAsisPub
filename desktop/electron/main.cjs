@@ -28,7 +28,7 @@ function startBackend() {
   const nodePath = path.join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
   const env = prepareEnvironment(dataRoot, nodePath);
   // A packaged self-test must never read or update the actual user's registry.
-  if (selfTest) { env.APPDATA = path.join(dataRoot, 'test-appdata'); env.HOME = path.join(dataRoot, 'test-home'); }
+  if (selfTest) { env.APPDATA = path.join(dataRoot, 'test-appdata'); env.HOME = path.join(dataRoot, 'test-home'); env.WORKASIS_SDK_SELFTEST='1'; delete env.WORKASIS_DEEPSEEK_API_KEY; for(const n of ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy','NO_PROXY','no_proxy']) delete env[n]; }
   backend = startBridge({
     appDir, nodePath, workerPath: path.join(__dirname,'worker.cjs'),
     env, log,

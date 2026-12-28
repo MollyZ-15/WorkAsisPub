@@ -4,6 +4,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { VaultStore } from "@/lib/vault/store";
 import { getAiEnabled } from "@/lib/settings/ai";
+import { desktopSdkEnabled, desktopSdkConfiguration, desktopSdkFingerprint } from "./desktop-sdk";
 import { getGateway, type AgentGateway } from "@/lib/agent/gateway";
 import {
   buildEncouragementContext,
@@ -68,7 +69,7 @@ function setMeta(dbPath: string, key: string, value: string): void {
 export function aiEncouragementActive(appDb: string): boolean {
   if (process.env.ENCOURAGEMENT_AUTO === "off") return false;
   if ((process.env.AGENT_BACKEND ?? "mock") === "mock") return false;
-  return getAiEnabled(appDb);
+  return getAiEnabled(appDb) && (!desktopSdkEnabled() || desktopSdkConfiguration().configured);
 }
 
 const ATTEMPT_BACKOFF_MS = 30 * 60_000;
@@ -135,7 +136,7 @@ export async function streamDailyEncouragement(
   const template = await loadPromptTemplate(store, "encouragement");
   const rendered = renderPrompt(template, promptVars(context, today));
   const prompt = template.includes("{{today}}") ? rendered : `${rendered}\n\n当前日期：${today}`;
-  const fp = createHash("sha256").update(JSON.stringify([store.rootPath, today, prompt])).digest("hex");
+  const fp = createHash("sha256").update(JSON.stringify([store.rootPath, today, prompt, desktopSdkEnabled() ? desktopSdkFingerprint() : null])).digest("hex");
   const runKey = JSON.stringify([appDb, fp]);
   const active = running.get(runKey);
   if (active) return readRun(active);

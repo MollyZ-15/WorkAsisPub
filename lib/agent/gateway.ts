@@ -15,6 +15,7 @@ import { nativeSessionFor } from "@/lib/agent/native-session";
 import type { DshNativeClient } from "@/lib/agent/dsh-native";
 import { getAiEnabled } from "@/lib/settings/ai";
 import { setSessionDomain, vaultContext } from "@/lib/agent/vault-context";
+import { DesktopSdkGateway, type SdkJobContext } from "./desktop-sdk";
 import type { Domain } from "@/lib/mode";
 
 export interface AgentTool {
@@ -30,7 +31,8 @@ export interface AgentGateway {
    * 流式回复：逐段 yield 增量文本，拼接即完整回复。
    * `domain` 决定这次会话读哪一域的规则文档，缺省 Life。
    */
-  chat(sessionId: string, message: string, domain?: Domain, signal?: AbortSignal): AsyncIterable<string>;
+  chat(sessionId: string, message: string, domain?: Domain, signal?: AbortSignal, context?: SdkJobContext): AsyncIterable<string>;
+  closeSession?(sessionId: string): Promise<void>;
   /** 注册工具集（dsh 插件回调 Next.js 单写者 API，#16 填充） */
   registerTools(tools: AgentTool[]): void;
 }
@@ -117,6 +119,10 @@ export class NativeAgentGateway implements AgentGateway {
 /** 取当前配置的 Agent 后端;后端未接入时抛错（路由层转 503）。 */
 export function getGateway(): AgentGateway {
   const backend = process.env.AGENT_BACKEND ?? "mock";
+  if (backend === "desktop-sdk") {
+    cached ??= new DesktopSdkGateway();
+    return cached;
+  }
   if (backend === "mock") {
     cached ??= new MockAgentGateway();
     return cached;

@@ -1,3 +1,4 @@
+import { desktopSdkEnabled, desktopSdkConfiguration } from "@/lib/agent/desktop-sdk";
 import { auth } from "@/auth";
 import { ensureAIRuntime } from "@/lib/agent/ai-runtime";
 import { dshProxyOrigin } from "@/lib/agent/dsh-origin";
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
   const session = await auth();
   if (session === null) return Response.json({ error: "unauthorized" }, { status: 401 });
   const enabled = getAiEnabled(appDbPath());
+  if (desktopSdkEnabled()) return Response.json({enabled,ready:enabled && desktopSdkConfiguration().configured,desktopSdk:desktopSdkConfiguration(),aiSetup:vaultContext(appDbPath())});
   // request.url 在反代/容器里可能是监听地址而非客户端所用地址,Host 以转发头为准
   const url = new URL(request.url);
   const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(/:$/, "");

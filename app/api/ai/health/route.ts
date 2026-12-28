@@ -1,3 +1,6 @@
+import { desktopSdkEnabled, desktopSdkConfiguration } from "@/lib/agent/desktop-sdk";
+import { getGateway } from "@/lib/agent/gateway";
+import { randomUUID } from "node:crypto";
 import { auth } from "@/auth";
 import { deleteSessionById, getNativeClient } from "@/lib/agent/native";
 
@@ -10,6 +13,15 @@ import { deleteSessionById, getNativeClient } from "@/lib/agent/native";
 export async function GET() {
   const session = await auth();
   if (session === null) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if (desktopSdkEnabled()) {
+    const config=desktopSdkConfiguration();
+    try {
+      let text="";
+      for await (const chunk of getGateway().chat(`health:${randomUUID()}`,"只回复 ok，不读取任何资料", "life",AbortSignal.timeout(30000))) text+=chunk;
+      if (!text.trim()) throw new Error("无输出");
+      return Response.json({ok:true,provider:"deepseek-official",model:config.model,failures:[]});
+    } catch { return Response.json({ok:false,failures:["模型试运行失败：检查是否开启 AI、凭据和公司许可的网络设置"]},{status:503}); }
+  }
   const client = getNativeClient();
   const health = await client.health();
   if (!health.ok) return Response.json(health, { status: 503 });

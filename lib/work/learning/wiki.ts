@@ -24,7 +24,7 @@ function serial<T>(store: VaultStore, job: () => Promise<T>): Promise<T> {
 
 export async function ask(prompt: string, gateway?: AgentGateway) {
   if (!gateway && (process.env.AGENT_BACKEND ?? "mock") === "mock") throw new Error("尚未接入真实 AI；资料已保存，接入 AI 后可重试");
-  if (!gateway) {
+  if (!gateway && process.env.AGENT_BACKEND !== "desktop-sdk") {
     const { ensureAIRuntime } = await import("@/lib/agent/ai-runtime");
     const runtime = await ensureAIRuntime();
     if (runtime.status !== "ready" && !(runtime.status === "external" && runtime.healthy)) {
