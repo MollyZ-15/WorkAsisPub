@@ -158,3 +158,11 @@ it("今日事项打钩任务沉底且未完成项保持原顺序", async () => {
     .map(([p]) => (p as {id:string}).id);
   expect(sorted).toEqual(["b", "c", "a", "d"]);
 });
+
+it("offers accessible adjacent-day controls only on the daily view", () => {
+  for (const label of ["上一天", "下一天"]) {
+    expect(renderPanel()).toContain(`aria-label="${label}"`);
+    expect(renderPanel({exec:"week"})).not.toContain(`aria-label="${label}"`);
+    expect(renderPanel({exec:"month"})).not.toContain(`aria-label="${label}"`);
+  }
+});

@@ -1,6 +1,5 @@
-import { mkdir } from "node:fs/promises";
-import path from "node:path";
 import { VaultStore } from "@/lib/vault/store";
+import { ensureSeedDirectory, seedTextIfMissing, upgradeExactSeed } from "@/lib/vault/seed-files";
 import { WORK_DIR } from "./paths";
 
 export { WORK_DIR };
@@ -12,9 +11,7 @@ export { WORK_DIR };
  * - **只增不删**：不移动、不改名、不删除任何既有文件；
  * - **幂等**：重复执行后目录内容与第一次完全一致。
  *
- * 目录用 fs 直接建（与 lib/vault/ai-setup.ts 同一做法：目录不是内容，mkdtemp 递归
- * 幂等且没有覆盖语义）；两份规则文档走 VaultStore.createIfMissing，因为「已存在就
- * 不动」正是它的语义，且顺带拿到串行队列与数据目录切换时的暂停保护。
+ * 固定目录及初始规则经过本地路径检查和只缺失写入。已发布默认规则可精确匹配后先备份再升级；用户自定义原样保留。
  */
 
 /** 骨架目录，相对 vault 根的完整路径。 */
@@ -33,6 +30,9 @@ export const WORK_DIRECTORIES: readonly string[] = [
   `${WORK_DIR}/wiki/主题`,
   `${WORK_DIR}/wiki/综合`,
   `${WORK_DIR}/.cache`,
+  // Optional local source folders; deliberately outside raw/wiki and AI ingestion.
+  `${WORK_DIR}/绩效`,
+  `${WORK_DIR}/各种获奖`,
 ];
 
 /** 会议纪要根目录；材料一律落这里，与项目的关系由 wiki 页链接表达。 */
@@ -174,12 +174,8 @@ Material may carry a sensitivity level; the assistant's reading scope follows th
 `,
 };
 
-/**
- * 播种内容。仅在文件缺失时写入，此后归用户所有——应用不再覆盖。
- * 2026-10-22 起以中文确权版为基准（用户审定，含写作风格规则）。
- */
-export const WORK_SEED_FILES: Record<string, string> = {
-  "AGENTS.md": `# Work 知识库规则
+/** Last published Chinese Work rules, retained solely for exact-match migration. */
+export const WORK_V3_AGENTS = `# Work 知识库规则
 
 本目录是 WorkAsis 的工作知识库，不是应用源码仓库，也不是生活域。
 本文件由应用 seed 一次，之后归用户所有：可自由编辑，AI 每次整理都会现读。
@@ -212,7 +208,21 @@ export const WORK_SEED_FILES: Record<string, string> = {
 ## 隐私
 
 工作资料可能含公司和第三方信息。最小化收集，阅读范围受项目和资料开关约束，不向无关服务披露 vault 内容。破坏性操作先问人。
-`,
+`;
+
+/**
+ * 播种内容。仅在文件缺失时写入，此后归用户所有——应用不再覆盖。
+ * 2026-10-22 起以中文确权版为基准（用户审定，含写作风格规则）。
+ */
+export const WORK_SEED_FILES: Record<string, string> = {
+  "AGENTS.md": WORK_V3_AGENTS.replace("## 隐私", `## 绩效及获奖资料（可选）
+
+- 绩效/ 存放本人自行整理的中期、年度自评或述职资料，按周期与日期组织。
+- 各种获奖/ 存放自行整理的奖项、提名及报奖材料。
+- 历史内容仅用于历史事实、项目脉络及表达风格；本期成果须有本期证据，指标、个人与团队贡献需明确，不用往年事实冒充本期。
+- 以上目录为本地资料，不参与知识库自动摄入或模型自动读取。仅在用户主动提供或明确授权访问资料时辅助写作，先确认公司/第三方数据政策；无权访问时要求提供必要摘录。
+
+## 隐私`),
   "schema.md": `# Work 规范
 
 用户与 AI 共同演进。这里约定让 wiki 可机检、可稳定增长的规则。
@@ -303,17 +313,18 @@ export async function ensureWorkScaffold(root: string): Promise<WorkScaffoldStat
   try {
     for (const directory of WORK_DIRECTORIES) {
       rel = directory;
-      await mkdir(path.join(root, directory), { recursive: true });
+      await ensureSeedDirectory(root, directory);
     }
     const store = new VaultStore(root);
     for (const [name, content] of Object.entries(WORK_SEED_FILES)) {
       rel = `${WORK_DIR}/${name}`;
-      await store.createIfMissing(rel, content);
-      // Only upgrade exact application seed text; custom rules stay user-owned.
-      const legacy = LEGACY_WORK_SEED_FILES[name];
-      if (legacy !== content && await store.readTextIfExists(rel) === legacy) {
-        await store.updateText(rel, () => content, { expectedText: legacy, backup: true });
-      }
+      // Fixed seed writes are bounded by the current vault write lease.
+      await store.withWriteLease(async () => {
+        await seedTextIfMissing(root, rel, content);
+        const legacy = LEGACY_WORK_SEED_FILES[name];
+        if (legacy !== content) await upgradeExactSeed(root, rel, legacy, content, `.workasis/Work-${name}.legacy.bak`);
+        if (name === "AGENTS.md") await upgradeExactSeed(root, rel, WORK_V3_AGENTS, content, ".workasis/Work-AGENTS.v3.bak");
+      });
     }
     // 附件目录只是可选的便利设置，写不进去不影响骨架就绪。
     try { await ensureAttachmentFolder(store); } catch { /* Obsidian 可能正占用配置，保持原样 */ }

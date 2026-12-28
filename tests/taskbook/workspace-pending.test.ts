@@ -350,3 +350,28 @@ it("clears local pending feedback and unlocks after a failed write", async () =>
   expect(harness.mutate).toHaveBeenCalledTimes(2);
   await Promise.resolve();
 });
+
+it("defaults a new task to the viewed day after opening a day link", () => {
+  vi.setSystemTime(new Date("2026-09-10T12:00:00"));
+  harness.exec = "today";
+  const add = elements(workspace()).find(e=>e.props["aria-label"]==="新增")!;
+  (add.props.onClick as ()=>void)();
+  const dialog = elements(workspace()).find(e=>e.type===PlanDialog)!;
+  expect((dialog.props.plan as TaskPlan).schedule).toEqual({precision:"day",start:"2026-09-11",end:"2026-09-11"});
+  expect(harness.mutate).not.toHaveBeenCalled();
+});
+
+it.each([["下一天","2026-12-31","2027-01-01"],["上一天","2024-03-01","2024-02-29"]])("navigates %s across month boundaries without writing", (label,date,expected)=>{
+  harness.exec="today";
+  const panel = elements(workspace()).find(e=>e.type===ExecutionPanel)!;
+  const props = panel.props as React.ComponentProps<typeof ExecutionPanel>;
+  harness.active=true;
+  try {
+    const view = ExecutionPanel({...props,date,month:date.slice(0,7)});
+    const button = elements(view).find(e=>e.props["aria-label"]===label)!;
+    (button.props.onClick as ()=>void)();
+  } finally {harness.active=false;}
+  const query = new URL(harness.replace.mock.calls.at(-1)![0],"https://local.test").searchParams;
+  expect(Object.fromEntries(query)).toMatchObject({exec:"today",date:expected,month:expected.slice(0,7)});
+  expect(harness.mutate).not.toHaveBeenCalled();
+});

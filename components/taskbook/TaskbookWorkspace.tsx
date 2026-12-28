@@ -933,7 +933,7 @@ export default function TaskbookWorkspace() {
                 <button key={exec} className={`${tool} shrink-0 max-[359px]:px-2`} aria-pressed={!selected && context.exec === exec} onClick={() => navigateGlobal({ exec })}>{label}</button>
               ))}
               <input type="date" aria-label="选择日期" className={`${tool} w-[124px] min-w-0 bg-transparent max-[359px]:px-1.5`} value={context.date} onChange={event => { if (event.target.value) { navigateGlobal({ date: event.target.value }); setSelectedDate(event.target.value); } }} />
-              <button aria-label="新增" className={`${collectionAction} ml-auto whitespace-nowrap`} disabled={busy || taskbook.isLoading || !!taskbook.error || goalsHook.isLoading || !!goalsHook.error || (!!selected && (!detail.data || !!detail.error))} onClick={() => createPlan()}>＋ 新增</button>
+              <button aria-label="新增" className={`${collectionAction} ml-auto whitespace-nowrap`} disabled={busy || taskbook.isLoading || !!taskbook.error || goalsHook.isLoading || !!goalsHook.error || (!!selected && (!detail.data || !!detail.error))} onClick={() => createPlan(null, home && context.exec === "today" ? context.date : undefined)}>＋ 新增</button>
             </nav>
             {goalsHook.error || taskbook.error ? (
               <div role="alert" className={panel}>
