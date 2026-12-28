@@ -15,8 +15,8 @@ if (Test-Path $stage) { throw 'A clean build directory is required' }
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
 & $node --test desktop/electron/memory-http.test.cjs desktop/electron/credential-storage.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
-& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
-if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
+& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts tests/settings/desktop-ai-ui.test.ts tests/agent/desktop-health.test.ts tests/agent/ai-health.test.ts tests/settings/weread-ui.test.ts tests/weread/api-key-ui.test.ts
+if ($LASTEXITCODE -ne 0) { throw 'Desktop settings and compatibility tests failed' }
 & $node tests/desktop-sdk/sdk-smoke.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK MCP smoke failed' }
 & $npm run typecheck

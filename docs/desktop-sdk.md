@@ -2,6 +2,8 @@
 Windows 便携包的默认态是离线核心。Electron 与 Next 通过 IPC（虚拟 HTTPS）
 通信，不监听 TCP。独立 AI 设置卡不打开 DSH 网页；只在用户配置凭据并启用后，
 通过固定版本 DSH 0.2.2-rc.3 SDK 的 JSON-RPC stdio 拉起本地子进程。
+在设置中依次保存获准的模型凭据、执行仅发送固定测试词的连接自检、明确授权开启 AI。
+连接测试可在 AI 关闭时进行，不读取 vault 或历史；配置改变后需重新测试与授权。
 
 - Provider: DeepSeek 官方 Messages API（Flash/V4 Pro），目前不宣称已支持所有 AI 助手；
   其他助手可实现同一 AgentGateway 接口。模型与工具协议版本固定。

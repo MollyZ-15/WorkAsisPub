@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { requestInMemory } = require('./memory-http.cjs');
-const { ORIGIN, localUrl, requestEnvelope, isObsidianOpen } = require('./local-origin.cjs');
+const { ORIGIN, localUrl, requestEnvelope, isObsidianOpen, officialBrowserUrl } = require('./local-origin.cjs');
 test('same production contract: methods, status, repeated headers, binary payload and streaming with no listen', async () => {
   const input = Buffer.from([0,1,2,255]);
   const server = http.createServer((req, res) => {
@@ -51,4 +51,16 @@ test('IPC messages roundtrip in portable JSON without V8 structured-clone coupli
   assert.equal(decodeBytes(JSON.parse(JSON.stringify({body:encodeBytes(undefined)})).body),undefined);
   assert.throws(()=>decodeBytes('not base64!'));
   assert.throws(()=>decodeBytes(encodeBytes(bytes),255));
+});
+
+test('only the fixed official reading authorization page can be handed to the default browser',()=>{
+  const safe='https://weread.qq.com/r/weread-skills';
+  assert.equal(officialBrowserUrl(safe),safe);
+  for (const unsafe of [
+    'http://weread.qq.com/r/weread-skills','https://weread.qq.com.evil.test/r/weread-skills',
+    'https://weread.qq.com@evil.test/r/weread-skills','https://user@weread.qq.com/r/weread-skills',
+    'https://weread.qq.com:8443/r/weread-skills','https://weread.qq.com/r/weread-skills?token=x',
+    'https://weread.qq.com/r/weread-skills#redirect','https://weread.qq.com/r/other',
+    'file:///C:/Windows/System32/calc.exe','javascript:alert(1)','obsidian://open?vault=Notes',
+  ]) assert.equal(officialBrowserUrl(unsafe),null,unsafe);
 });

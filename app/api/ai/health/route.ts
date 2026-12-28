@@ -1,6 +1,4 @@
-import { desktopSdkEnabled, desktopSdkConfiguration } from "@/lib/agent/desktop-sdk";
-import { getGateway } from "@/lib/agent/gateway";
-import { randomUUID } from "node:crypto";
+import { desktopSdkEnabled, desktopSdkConfiguration, initializeDesktopSdkCredentials, testDesktopSdkConnection } from "@/lib/agent/desktop-sdk";
 import { auth } from "@/auth";
 import { deleteSessionById, getNativeClient } from "@/lib/agent/native";
 
@@ -14,13 +12,7 @@ export async function GET() {
   const session = await auth();
   if (session === null) return Response.json({ error: "unauthorized" }, { status: 401 });
   if (desktopSdkEnabled()) {
-    const config=desktopSdkConfiguration();
-    try {
-      let text="";
-      for await (const chunk of getGateway().chat(`health:${randomUUID()}`,"只回复 ok，不读取任何资料", "life",AbortSignal.timeout(30000))) text+=chunk;
-      if (!text.trim()) throw new Error("无输出");
-      return Response.json({ok:true,provider:"deepseek-official",model:config.model,failures:[]});
-    } catch { return Response.json({ok:false,failures:["模型试运行失败：检查是否开启 AI、凭据和公司许可的网络设置"]},{status:503}); }
+    return Response.json({ok:false,failures:["请在设置中点击连接测试"]},{status:405,headers:{Allow:"POST"}});
   }
   const client = getNativeClient();
   const health = await client.health();
@@ -48,5 +40,20 @@ export async function GET() {
     );
   } finally {
     if (canarySession !== null) await deleteSessionById(canarySession).catch(() => {});
+  }
+}
+
+/** Desktop setup probe only runs on explicit POST; the server supplies the
+ * fixed canary and an empty history. GET, prefetch and normal chats cannot use it. */
+export async function POST(request: Request) {
+  if (await auth() === null) return Response.json({error:"unauthorized"},{status:401});
+  if (!desktopSdkEnabled()) return Response.json({ok:false,failures:["此接口仅用于桌面 AI"]},{status:405,headers:{Allow:"GET"}});
+  await initializeDesktopSdkCredentials();
+  if (!desktopSdkConfiguration().configured) return Response.json({ok:false,failures:["请先配置 API Key"]},{status:400});
+  try {
+    const {model} = await testDesktopSdkConnection(AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]));
+    return Response.json({ok:true,provider:"deepseek-official",model,failures:[]});
+  } catch {
+    return Response.json({ok:false,failures:["连接测试未通过：请检查 API Key、模型额度及公司许可网络设置。测试没有发送本地任务资料。"]},{status:503});
   }
 }
