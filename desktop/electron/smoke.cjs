@@ -15,9 +15,10 @@ async function waitFor(win, expression, message, timeout = 30000) {
   throw new Error(message);
 }
 async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
-  // Works before and after settings-category UI is merged.
+  // Wait for the real hydrated tab handler, not merely the server-rendered DOM.
   const settingsTab=async name=> {
-    await win.webContents.executeJavaScript(`document.querySelector('[data-settings-tab="${name}"]')?.click()`);
+    const sel=JSON.stringify('[data-settings-tab="'+name+'"]');
+    await waitFor(win,`(()=>{const tab=document.querySelector(${sel});if(!tab)return false;if(tab.getAttribute("aria-selected")==="true")return true;tab.click();return false})()`,'Tab did not become selected: '+name);
   };
   const action=async name=> {
     const selector=JSON.stringify('[data-ai-action="'+name+'"]');
@@ -117,7 +118,10 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   }
   await new Promise(r=>setTimeout(r,300));
   assert.equal(fs.readFileSync(browserReceipt,'utf8').trim(),authUrl,'Unapproved external popup opened');
-  assert.equal(win.webContents.getURL(),ORIGIN+'/work/settings');
+  const handoffPage=new URL(win.webContents.getURL());
+  assert.equal(handoffPage.origin,ORIGIN);
+  assert.equal(handoffPage.pathname,'/work/settings');
+  assert.equal(handoffPage.hash,'#extensions');
   assert.equal(await win.webContents.executeJavaScript(`fetch(${JSON.stringify(authUrl)}).then(()=>false,()=>true)`),true,'Renderer external network must remain blocked');
   console.log('PASS: clicked official WeRead authorization -> native browser handoff receipt; clear feedback, copyable URL, other popup/network blocked');
   await win.loadURL(ORIGIN+'/work');

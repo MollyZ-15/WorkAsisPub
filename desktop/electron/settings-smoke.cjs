@@ -38,6 +38,8 @@ async function settingsSmoke({win,dataRoot,waitFor}){
   };
   const capture=async name=>{
     // Synthetic Windows CI only; capture pre-credential settings UI.
+    // Wait for the selected panel to paint and CSS transitions to finish.
+    await new Promise(r=>setTimeout(r,450));
     const image=await win.webContents.capturePage();
     assert.ok(!image.isEmpty(),'Empty screenshot: '+name);
     fs.writeFileSync(path.join(dataRoot,'settings-'+name+'.png'),image.toPNG());
@@ -70,7 +72,7 @@ async function settingsSmoke({win,dataRoot,waitFor}){
   await noOverflow('Extensions 800px'); await capture('extensions-800');
   win.setSize(...previous);
   await clickTab('ai');
-  await waitFor(win,'Boolean(document.querySelector("#template-choice"))','Template editor absent'); await noOverflow('AI'); await capture('ai');
+  await waitFor(win,'Boolean(document.querySelector("#template-choice")?.offsetParent)&&document.body.innerText.includes("桌面 AI（DSH SDK）")','Template editor absent'); await noOverflow('AI'); await capture('ai');
   console.log('PASS: four clear settings tabs, default 115% native zoom, saved zoom/reset keyboard handler, compact optional applications, safe native folder chooser and manual backup instructions');
 }
 module.exports={settingsSmoke};
