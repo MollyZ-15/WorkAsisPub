@@ -27,9 +27,9 @@ export default function CardShell({
   const light = STATE_LIGHTS[card.state] ?? STATE_LIGHTS.error;
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-bold">{card.name}</h2>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         <span
           className={clsx(
             "flex items-center gap-1.5 rounded-full bg-[var(--muted)] px-2.5 py-1",

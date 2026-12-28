@@ -18,10 +18,11 @@ const field = "w-full min-w-0 rounded-lg border border-[var(--border)] bg-transp
  */
 export default function XunjiCard({
   card,
-  refresh,
+  refresh, desktop=false,
 }: {
   card: IntegrationCard;
   refresh: () => Promise<unknown>;
+  desktop?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { habits } = useHabits(dayjs().format("YYYY-MM-DD"));
@@ -36,9 +37,9 @@ export default function XunjiCard({
       }
     >
       <p className="mt-1 break-words text-xs text-[var(--muted-foreground)]">
-        关联习惯「{habitName}」 · 每 {card.hints.intervalMinutes} 分钟同步
+        关联习惯「{habitName}」 · {desktop ? "仅手动同步" : `每 ${card.hints.intervalMinutes} 分钟同步`}
       </p>
-      {open && <XunjiDialog card={card} refresh={refresh} close={() => setOpen(false)} />}
+      {open && <XunjiDialog card={card} refresh={refresh} close={() => setOpen(false)} desktop={desktop}/>}
     </CardShell>
   );
 }
@@ -46,11 +47,12 @@ export default function XunjiCard({
 export function XunjiDialog({
   card,
   refresh,
-  close,
+  close, desktop=false,
 }: {
   card: IntegrationCard;
   refresh: () => Promise<unknown>;
   close: () => void;
+  desktop?:boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -136,7 +138,7 @@ export function XunjiDialog({
         <button autoFocus className={button} disabled={busy} onClick={close}>关闭</button>
       </div>
       <div className="space-y-4 p-5 text-xs">
-        <p>在训记 App 里申请「训练数据 Open API」,把它给的 Skill md 文件拖进来(或点选)即可,文件只在本地解析出 Key,不会上传。服务端每 {card.hints.intervalMinutes} 分钟自动拉取最近 3 天训练记录,有训练即打卡。</p>
+        <div className="rounded-lg bg-[var(--muted)] p-3"><h3 className="font-semibold">三步完成配置</h3><ol className="mt-2 list-decimal space-y-1 pl-5"><li>在训记 App 申请「训练数据 Open API」，下载 Skill md 文件。</li><li>导入文件（只在本机解析 Key），再选择你要关联的运动习惯并保存。</li><li>点击立即同步，核对最近 3 天训练记录和打卡结果。</li></ol><p className="mt-2">{desktop?"本地版不会定时拉取记录。":`服务器每 ${card.hints.intervalMinutes} 分钟自动拉取最近 3 天记录。`}</p></div>
 
         <fieldset disabled={busy} className="space-y-3 rounded-lg border border-[var(--border)] p-3">
           <div
@@ -175,13 +177,13 @@ export function XunjiDialog({
               {habits.map(habit => <option key={habit.id} value={habit.id}>{habit.name}</option>)}
             </select>
           </label>
-          <label className="block">
+          {!desktop&&<label className="block">
             同步间隔(分钟)
             <input
               type="number" min={1} className={field} value={intervalMinutes}
               onChange={event => setIntervalMinutes(event.target.value)}
             />
-          </label>
+          </label>}
           <div className="flex items-center gap-2">
             <button type="button" className={button} onClick={() => void save()}>
               保存

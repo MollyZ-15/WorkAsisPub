@@ -38,6 +38,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   const secretFile=path.join(dataRoot,'desktop-sdk.credentials.enc');
   assert.ok(!fs.existsSync(secretFile));
   await win.loadURL(ORIGIN+'/work/settings');
+  await require('./settings-smoke.cjs').settingsSmoke({win,dataRoot,waitFor});
   await waitFor(win,'document.body.innerText.includes("桌面 AI（DSH SDK）")','SDK configuration card absent');
   assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("iframe"))'),false);
   await win.loadURL(ORIGIN+'/work');
@@ -58,6 +59,8 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(fs.readFileSync(registry,'utf8'), wrong);
     assert.deepEqual(await api('/api/vault-name'),{name:'工作 笔记',obsidianVaultId:null});
     await win.loadURL(ORIGIN + '/work/settings');
+    await waitFor(win, 'Boolean(document.querySelector("[data-settings-tab=data]"))', 'Data settings tab absent');
+    await win.webContents.executeJavaScript('document.querySelector("[data-settings-tab=data]").click()');
     const button = '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="在 Obsidian 中打开")';
     await waitFor(win, `Boolean(${button})`, 'Obsidian settings button absent');
     await win.webContents.executeJavaScript(`${button}.click()`);
@@ -153,7 +156,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.ok(!fs.existsSync(secretFile));
   const cleared=await api('/api/settings/ai');assert.equal(cleared.desktopSdk.configured,false);assert.equal(cleared.desktopSdk.remembered,false);
   await stopBackend();
-  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear';
+  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear; four settings tabs, native app zoom, folder chooser, optional integrations';
   fs.writeFileSync(path.join(dataRoot,'smoke-receipt.txt'),receipt);
   console.log(receipt);
 }

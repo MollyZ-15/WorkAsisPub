@@ -1,4 +1,5 @@
 import { wereadStatus } from "@/lib/weread/sync";
+import { savedApiKey } from "@/lib/weread/import";
 import { BbdcService } from "@/lib/bbdc/service";
 import { bbdcVault } from "@/lib/bbdc/runtime";
 import { CaldavService } from "@/lib/caldav/service";
@@ -53,7 +54,7 @@ export function listIntegrations(
     name: "微信读书",
     state: weread.state,
     message: weread.message,
-    configured: wereadCookie !== "",
+    configured: wereadCookie !== "" || savedApiKey(appDb) !== "",
     hints:
       wereadCookie !== "" ? { cookie: maskSecret(wereadCookie) } : {},
     lastSyncAt: weread.lastSyncAt,
@@ -88,7 +89,7 @@ export function listIntegrations(
               ? xunjiState.lastError
               : !xunjiState.lastSyncAt
                 ? "已配置,等待首次同步"
-                : "定时拉取训记训练记录,有训练即自动打卡",
+                : process.env.WORKASIS_DESKTOP === "1" ? "手动拉取训练记录，按关联习惯打卡" : "定时拉取训记训练记录,有训练即自动打卡",
     configured: xunjiKey !== "",
     hints: {
       ...(xunjiKey !== "" ? { apiKey: maskSecret(xunjiKey) } : {}),

@@ -12,5 +12,5 @@ export const dynamic = "force-dynamic";
  */
 export default function SettingsPage() {
   // 免登录模式没有会话可退,不渲染退出登录卡
-  return <SettingsCenter authEnabled={!authDisabled} />;
+  return <SettingsCenter authEnabled={!authDisabled} desktop={process.env.WORKASIS_DESKTOP === "1"} />;
 }

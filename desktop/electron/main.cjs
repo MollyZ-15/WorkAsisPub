@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { startBridge } = require('./bridge.cjs');
 const { createCredentialStorage } = require('./credential-storage.cjs');
+const { installDisplaySettings } = require('./display-settings.cjs');
 const { prepareEnvironment } = require('./runtime-env.cjs');
 const { ORIGIN, localUrl, isObsidianOpen } = require('./local-origin.cjs');
 const selfTest = process.argv.includes('--self-test');
@@ -71,9 +72,11 @@ async function run() {
     width: 1350, height: 900, minWidth: 800, minHeight: 600, show: !selfTest,
     title: 'WorkAsis', webPreferences: {
       session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false,
+      preload: path.join(__dirname,'display-preload.cjs'),
       webSecurity: true, webviewTag: false, safeDialogs: true,
     },
   });
+  const displaySettings=installDisplaySettings({win,dataRoot,selfTest});
   win.webContents.on('will-frame-navigate', route);
   win.webContents.on('will-redirect', route);
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -88,7 +91,7 @@ async function run() {
       { type: 'separator' }, { role: 'quit', label: '退出' },
     ] },
     { label: '编辑', submenu: [{ role: 'undo' },{ role: 'redo' },{ type: 'separator' },{ role: 'cut' },{ role: 'copy' },{ role: 'paste' },{ role:'selectAll' }] },
-    { label: '视图', submenu: [{ role: 'reload' },{ role:'resetZoom' },{ role:'zoomIn' },{ role:'zoomOut' },{ role:'togglefullscreen' }] },
+    { label: '视图', submenu: [{ role: 'reload' },...displaySettings.menuItems,{ role:'togglefullscreen' }] },
   ]));
   if (selfTest) {
     // An intentionally unreachable proxy in the test session only. The virtual

@@ -18,7 +18,7 @@ export function dialogStep(status: { configured: boolean }): "credentials" | "co
   return status.configured ? "collections" : "credentials";
 }
 
-export default function CaldavCard({ card, refresh }: { card: IntegrationCard; refresh: () => Promise<unknown> }) {
+export default function CaldavCard({ card, refresh, desktop=false }: { card: IntegrationCard; refresh: () => Promise<unknown>; desktop?:boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <CardShell
@@ -29,12 +29,12 @@ export default function CaldavCard({ card, refresh }: { card: IntegrationCard; r
         </button>
       }
     >
-      {open && <CaldavDialog close={() => setOpen(false)} refresh={refresh} />}
+      {open && <CaldavDialog close={() => setOpen(false)} refresh={refresh} desktop={desktop}/>}
     </CardShell>
   );
 }
 
-function CaldavDialog({ close, refresh }: { close: () => void; refresh: () => Promise<unknown> }) {
+function CaldavDialog({ close, refresh, desktop=false }: { close: () => void; refresh: () => Promise<unknown>; desktop?:boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -142,7 +142,7 @@ function CaldavDialog({ close, refresh }: { close: () => void; refresh: () => Pr
         </button>
       </div>
       <div className="space-y-4 p-5 text-xs">
-        <p>直连 iCloud CalDAV,把勾选的日历和任务书双向同步。需要 Apple ID 与 App 专用密码(appleid.apple.com 生成)。不再同步 Apple 提醒事项,已有本地事项和远端提醒均保留。</p>
+        <div className="rounded-lg bg-[var(--muted)] p-3"><h3 className="font-semibold">三步完成配置</h3><ol className="mt-2 list-decimal space-y-1 pl-5"><li>在 Apple ID 账户页生成 App 专用密码，填写邮箱和专用密码。</li><li>保存凭据，再检测连接。</li><li>选择需要关联的日历，确认并同步。</li></ol><p className="mt-2">这是双向同步，仅勾选的日历参与；不接入 Apple 提醒事项，已有本地事项和远端提醒均保留。</p></div>
         <p>连接信息:{status?.configured ? "已保存(不回显)" : "未保存"}</p>
         <fieldset disabled={busy || !status} className="space-y-3">
           {(!status?.configured || editing) && (
@@ -227,8 +227,8 @@ function CaldavDialog({ close, refresh }: { close: () => void; refresh: () => Pr
           <p>{busy ? "正在处理,请勿关闭…" : notice}</p>
           <p>{status?.message}</p>
           <p>
-            后台每 30 分钟同步;下一次允许同步:
-            {status?.nextAttemptAt ? new Date(status.nextAttemptAt).toLocaleString("zh-CN") : "勾选后开启"}
+            {desktop?"本地版仅手动同步；下次允许同步：":"后台每 30 分钟同步；下一次允许同步："}
+            {status?.nextAttemptAt ? new Date(status.nextAttemptAt).toLocaleString("zh-CN") : "勾选后可同步"}
           </p>
           {status && status.log.length > 0 && (
             <details>
