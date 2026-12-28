@@ -2,11 +2,12 @@
 const { fork } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { MAX_BODY, MAX_IN_FLIGHT, requestEnvelope } = require('./local-origin.cjs');
+const { encodeBytes, decodeBytes } = require('./wire.cjs');
 
 function startBridge({ nodePath, workerPath, appDir, env, log = console.error, startupTimeout = 120000 }) {
   const child = fork(workerPath, [appDir], {
     execPath: nodePath, cwd: appDir, env,
-    windowsHide: true, serialization: 'advanced', stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    windowsHide: true, serialization: 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   child.stdout.on('data', log);
   child.stderr.on('data', log);
@@ -49,7 +50,14 @@ function startBridge({ nodePath, workerPath, appDir, env, log = console.error, s
     if (!job) return;
     if (msg.type === 'error') { finish(msg.id, new Error(msg.error)); return; }
     if (msg.type === 'end') { finish(msg.id); return; }
-    if (msg.type === 'chunk') { job.controller?.enqueue(new Uint8Array(msg.chunk)); return; }
+    if (msg.type === 'chunk') {
+      try {
+        const bytes = decodeBytes(msg.chunk);
+        if (!bytes) throw new Error('Missing IPC response bytes');
+        job.controller?.enqueue(new Uint8Array(bytes));
+      } catch (error) { cancel(msg.id, error); }
+      return;
+    }
     if (msg.type !== 'head') return;
     clearTimeout(job.timer);
     const headers = new Headers();
@@ -93,6 +101,7 @@ function startBridge({ nodePath, workerPath, appDir, env, log = console.error, s
       } finally { reader.releaseLock(); }
     }
     const envelope = requestEnvelope(req, body);
+    envelope.body = encodeBytes(envelope.body);
     if (req.signal.aborted) throw new Error('Request cancelled');
     if (active.size >= MAX_IN_FLIGHT) throw new Error('Local backend busy');
     const id = randomUUID();

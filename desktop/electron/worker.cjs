@@ -4,6 +4,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { requestInMemory } = require('./memory-http.cjs');
 const { HOST, MAX_IN_FLIGHT } = require('./local-origin.cjs');
+const { encodeBytes, decodeBytes } = require('./wire.cjs');
 
 // Mandatory invariant: the desktop server cannot bind a TCP/IP or named-pipe
 // listener. Electron starts us with an already established IPC channel.
@@ -40,7 +41,7 @@ async function start() {
     const { id, envelope } = message;
     if (active.size >= MAX_IN_FLIGHT) { send({ type: 'error', id, error: 'Too many active requests' }); return; }
     let request;
-    try { request = requestInMemory(server, envelope); }
+    try { request = requestInMemory(server, { ...envelope, body: decodeBytes(envelope.body) }); }
     catch (error) { send({ type: 'error', id, error: String(error) }); return; }
     const job = { request };
     active.set(id, job);
@@ -55,7 +56,7 @@ async function start() {
       send({ type: 'head', id, status: response.statusCode, headers: response.rawHeaders });
       response.on('data', chunk => {
         response.pause();
-        send({ type: 'chunk', id, chunk });
+        send({ type: 'chunk', id, chunk: encodeBytes(chunk) });
       });
       response.on('error', failed);
       response.on('aborted', () => failed(new Error('Local response aborted')));

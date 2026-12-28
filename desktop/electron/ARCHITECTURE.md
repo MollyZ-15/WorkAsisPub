@@ -4,7 +4,7 @@
 Electron 沙箱 renderer（React / Next.js RSC）
     | Electron 本地 protocol handler（虚拟 HTTPS 来源，无网络）
 Electron main（边界校验、取消、流控制、窗口/菜单）
-    | child_process IPC，带请求 ID
+    | child_process IPC（JSON + base64 字节，带请求 ID，无 V8 版本耦合）
 独立 Node 24 worker（原有 Next request handler）
     | 内存 Duplex；不创建监听器、不连接环回端口
 WorkAsis 原有 routes / lib / Markdown writer / SQLite

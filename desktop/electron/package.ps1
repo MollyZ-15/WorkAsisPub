@@ -46,7 +46,7 @@ $app = Join-Path $resources 'workasis-app'
 $runtime = Join-Path $resources 'runtime'
 New-Item -ItemType Directory -Path $shell,$app,$runtime -Force | Out-Null
 # Electron consumes the local main entry; only code and platform runtime in this folder.
-foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','smoke.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
+foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
 Set-Content (Join-Path $shell 'package.json') '{"name":"WorkAsis","version":"1.0.0","main":"main.cjs","private":true}' -Encoding ascii
 # Next's standalone tracing can copy runner-specific paths; install pinned production dependencies.
 Copy-Item 'package.json','package-lock.json','next.config.ts' -Destination $app

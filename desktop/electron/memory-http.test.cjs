@@ -41,3 +41,14 @@ test('origin and normalized headers are strict and never forward to a proxy or a
   assert.equal(isObsidianOpen('obsidian://open?vault=Notes'),true);
   assert.equal(isObsidianOpen('obsidian://new?file=Notes'),false);
 });
+
+const {encodeBytes,decodeBytes}=require('./wire.cjs');
+test('IPC messages roundtrip in portable JSON without V8 structured-clone coupling',()=>{
+  const bytes=Buffer.from(Array.from({length:256},(_,i)=>i));
+  const wire=JSON.parse(JSON.stringify({type:'chunk',chunk:encodeBytes(bytes)}));
+  assert.deepEqual(decodeBytes(wire.chunk),bytes);
+  assert.deepEqual(decodeBytes(encodeBytes(Buffer.alloc(0))),Buffer.alloc(0));
+  assert.equal(decodeBytes(JSON.parse(JSON.stringify({body:encodeBytes(undefined)})).body),undefined);
+  assert.throws(()=>decodeBytes('not base64!'));
+  assert.throws(()=>decodeBytes(encodeBytes(bytes),255));
+});
