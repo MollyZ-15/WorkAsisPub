@@ -7,10 +7,11 @@ import { safeLoginReturn } from "@/lib/auth/login-return";
 // 无会话 cookie,不能走登录重定向。
 export default auth((req) => {
   if (process.env.WORKASIS_PORTABLE === "1") {
-    const host = "127.0.0.1:" + process.env.PORT;
+    const desktop = process.env.WORKASIS_DESKTOP === "1";
+    const host = desktop ? "workasis.invalid" : "127.0.0.1:" + process.env.PORT;
     const origin = req.headers.get("origin");
     if (req.headers.get("host") !== host ||
-        (origin && origin !== "http://" + host) ||
+        (origin && origin !== (desktop ? "https://" : "http://") + host) ||
         req.headers.get("sec-fetch-site") === "cross-site") {
       return new Response("Local WorkAsis only", { status: 403 });
     }

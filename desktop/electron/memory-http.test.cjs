@@ -1,0 +1,43 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { requestInMemory } = require('./memory-http.cjs');
+const { ORIGIN, localUrl, requestEnvelope, isObsidianOpen } = require('./local-origin.cjs');
+test('same production contract: methods, status, repeated headers, binary payload and streaming with no listen', async () => {
+  const input = Buffer.from([0,1,2,255]);
+  const server = http.createServer((req, res) => {
+    assert.equal(req.url,'/binary?x=1');
+    assert.equal(req.method,'POST');
+    const chunks = [];
+    req.on('data',c=>chunks.push(c));
+    req.on('end',()=>{
+      assert.deepEqual(Buffer.concat(chunks),input);
+      res.writeHead(201,{'set-cookie':['a=1','b=2'],'content-type':'application/octet-stream'});
+      res.write(input);
+      setTimeout(()=>res.end(input),5);
+    });
+  });
+  const response = await new Promise((resolve,reject)=>{
+    const req = requestInMemory(server,{method:'POST',path:'/binary?x=1',headers:{'content-length':input.length},body:input});
+    req.on('error',reject); req.on('response',resolve);
+  });
+  assert.equal(response.statusCode,201);
+  assert.deepEqual(response.headers['set-cookie'],['a=1','b=2']);
+  const results=[]; for await (const c of response) results.push(c);
+  assert.deepEqual(Buffer.concat(results),Buffer.concat([input,input]));
+  assert.equal(server.address(),null);
+  assert.equal(server.listening,false);
+});
+test('origin and normalized headers are strict and never forward to a proxy or a different host',()=>{
+  assert.ok(localUrl(ORIGIN+'/work'));
+  for (const u of ['http://workasis.invalid','https://workasis.invalid.evil.test','https://evil.test','https://user@workasis.invalid','https://workasis.invalid:8443']) assert.equal(localUrl(u),null);
+  assert.throws(()=>requestEnvelope(new Request(ORIGIN,{headers:{origin:'https://evil.test'}})));
+  const e=requestEnvelope(new Request(ORIGIN+'/foo?x=2',{headers:{host:'evil.test','x-forwarded-host':'evil.test','proxy-authorization':'secret'}}));
+  assert.equal(e.path,'/foo?x=2');
+  assert.equal(e.headers.host,'workasis.invalid');
+  assert.equal(e.headers['x-forwarded-host'],'workasis.invalid');
+  assert.equal(e.headers['proxy-authorization'],undefined);
+  assert.equal(isObsidianOpen('obsidian://open?vault=Notes'),true);
+  assert.equal(isObsidianOpen('obsidian://new?file=Notes'),false);
+});

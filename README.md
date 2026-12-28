@@ -192,3 +192,23 @@ docs/         设计文档、调研、ADR
 ## 许可
 
 MIT。
+
+### Windows 桌面版（Electron + IPC，预览）
+
+桌面版使用独立软件窗口而非启动外部浏览器。业务逻辑、Next.js 页面及
+Markdown/SQLite 数据模型与便携 Web 版共用；Electron 将内部虚拟来源
+`https://workasis.invalid` 的请求交给独立 Node 子进程的 IPC 通道处理。
+虚拟地址不是对外发布的域名，运行时没有 TCP 服务器、无需配置系统代理，
+不会自动配置同步、登录云服务或启动 DSH。全量功能仍使用已有业务模块，
+不需按页面重写本地 API。
+
+从 Releases 下载桌面版 ZIP，完整解压，双击 `WorkAsis.exe`。若已有旧便携
+版，请先关闭旧启动器，两个版本不可同时运行。两者默认数据目录一致
+`%LOCALAPPDATA%\WorkAsisPub`，也保留已有自定义 vault 设置。首次在本机
+Obsidian 手动打开 vault 文件夹，之后可以使用应用中的打开链接。
+
+Windows x64 构建：`pwsh ./desktop/electron/package.ps1`。构建会执行 IPC
+单测、Obsidian 兼容性测试、生产 Next 构建与真实 IPC API 测试；解压最终
+ZIP 后由 Electron Chromium 在故障代理配置下验证页面、任务创建、数据持久化、
+重启、外部资源隔离和 TCP 监听端口。测试代理只施加于测试窗口，不修改系统策略。
+预览版未签名，安装及公司设备使用须遵循企业软件与数据安全政策。

@@ -1,0 +1,40 @@
+name: Windows Electron desktop build
+on:
+  push:
+    branches: [feature/electron-ipc]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and test extracted desktop ZIP
+        shell: pwsh
+        run: ./desktop/electron/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorkAsis-Desktop-Windows-x64
+          path: |
+            dist-desktop/WorkAsis-Desktop-Windows-x64.zip
+            dist-desktop/WorkAsis-Desktop-Windows-x64.sha256
+            dist-desktop/smoke-receipt.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: electron-smoke-diagnostics
+          path: |
+            dist-desktop/smoke-*.txt
+            dist-desktop/electron.log
+          if-no-files-found: ignore
+          retention-days: 7

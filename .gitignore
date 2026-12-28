@@ -27,3 +27,4 @@ next-env.d.ts
 /dist-portable/
 /desktop/windows/bin/
 /desktop/windows/obj/
+/dist-desktop/
