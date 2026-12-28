@@ -7,7 +7,7 @@ export function obsidianUri(localPath: string): string | null {
   if (trimmed === "") return null;
   const name = trimmed.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
   if (name === "" || /^[A-Za-z]:$/.test(name)) return null;
-  return `obsidian://open?vault=${encodeURIComponent(name)}`;
+  return obsidianOpenUri(name);
 }
 
 /**
@@ -18,4 +18,22 @@ export function folderNameFromRelativePaths(relativePaths: string[]): string | n
   const first = relativePaths[0];
   if (first === undefined) return null;
   return first.split("/")[0] || null;
+}
+
+/** Obsidian accepts a vault ID or vault name; IDs avoid duplicate folder names. */
+export function obsidianOpenUri(vault: string | null | undefined, rel?: string): string | null {
+  if (!vault) return null;
+  return `obsidian://open?vault=${encodeURIComponent(vault)}${rel ? `&file=${encodeURIComponent(rel)}` : ""}`;
+}
+
+/** In desktop mode the ID is provided even when null (unregistered).
+ * Only legacy/browser mode may fall back to the user-configured vault name.
+ */
+export interface ObsidianVaultName {
+  name: string;
+  obsidianVaultId?: string | null;
+}
+export function obsidianUriForVault(vault: ObsidianVaultName | undefined, rel?: string): string | null {
+  if (!vault) return null;
+  return obsidianOpenUri(vault.obsidianVaultId === undefined ? vault.name : vault.obsidianVaultId, rel);
 }

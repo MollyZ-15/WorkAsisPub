@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { vaultPath } from "@/lib/env";
 import { expandHome } from "@/lib/settings/expand-home";
+import { readDesktopObsidianVault } from "@/lib/settings/desktop-obsidian";
 
 function run(cmd: string, args: string[]): Promise<Error | null> {
   return new Promise((resolve) => {
@@ -29,6 +30,12 @@ async function waitForQuit(): Promise<void> {
  * 让它冷启动加载新注册表并直达目标 vault。仅本地(next dev)macOS 场景可用。
  */
 export async function POST() {
+  if (process.env.WORKASIS_DESKTOP === "1") {
+    // Desktop renderer will open the supported Obsidian URI; this worker
+    // provides a read-only lookup and never modifies the Obsidian registry.
+    const abs = path.resolve(expandHome(vaultPath()));
+    return Response.json(await readDesktopObsidianVault(abs), { headers: { "Cache-Control": "no-store" } });
+  }
   if (process.platform !== "darwin") {
     return Response.json({ error: "仅支持 macOS 本地运行" }, { status: 501 });
   }

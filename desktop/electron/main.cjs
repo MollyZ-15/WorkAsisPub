@@ -26,19 +26,28 @@ function block() { return new Response('Local WorkAsis only', { status: 403 }); 
 function startBackend() {
   const appDir = path.join(process.resourcesPath, 'workasis-app');
   const nodePath = path.join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
+  const env = prepareEnvironment(dataRoot, nodePath);
+  // A packaged self-test must never read or update the actual user's registry.
+  if (selfTest) { env.APPDATA = path.join(dataRoot, 'test-appdata'); env.HOME = path.join(dataRoot, 'test-home'); }
   backend = startBridge({
     appDir, nodePath, workerPath: path.join(__dirname,'worker.cjs'),
-    env: prepareEnvironment(dataRoot, nodePath), log,
+    env, log,
   });
   backendExited = false;
   return backend.ready;
 }
 async function stopBackend() { if (backend && !backendExited) { backendExited = true; await backend.stop(); } }
+async function openObsidian(target) {
+  // Exercise the real Electron navigation boundary in the packaged smoke test,
+  // but leave the OS association and any real Obsidian installation untouched.
+  if (selfTest) { fs.appendFileSync(path.join(dataRoot, 'obsidian-open-receipt.txt'), target + '\n'); return; }
+  await shell.openExternal(target);
+}
 function route(event) {
   const target = event.url;
   if (localUrl(target)) return;
   event.preventDefault();
-  if (event.isMainFrame && isObsidianOpen(target)) void shell.openExternal(target).catch(err => dialog.showErrorBox('无法打开 Obsidian', String(err)));
+  if (event.isMainFrame && isObsidianOpen(target)) void openObsidian(target).catch(err => dialog.showErrorBox('无法打开 Obsidian', String(err)));
 }
 async function run() {
   await startBackend();
@@ -67,7 +76,7 @@ async function run() {
   win.webContents.on('will-frame-navigate', route);
   win.webContents.on('will-redirect', route);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isObsidianOpen(url)) void shell.openExternal(url).catch(err => log(err));
+    if (isObsidianOpen(url)) void openObsidian(url).catch(err => log(err));
     return { action: 'deny' };
   });
   win.webContents.on('will-attach-webview', event => event.preventDefault());

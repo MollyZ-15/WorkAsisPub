@@ -7,6 +7,7 @@ import DocumentContextMenu, { type DocumentMenuTarget } from "@/components/Docum
 import ReviewMarkdown from "@/components/review/ReviewMarkdown";
 import KnowledgeTree, { type Grouping, type KnowledgeEntry } from "./knowledge/KnowledgeTree";
 import { editorUrl, openIgnis } from "@/lib/work/learning/editor";
+import { obsidianUriForVault, type ObsidianVaultName } from "@/lib/settings/obsidian-uri";
 import { linkedMarkdown } from "@/lib/work/learning/markdown";
 import CollectionHeader, { collectionAction } from "@/components/ui/CollectionHeader";
 import "./knowledge/knowledge.css";
@@ -48,7 +49,7 @@ function directoryOptions(directories: string[]) {
 }
 export default function LearningWorkspace() {
   const [documentMenu, setDocumentMenu] = useState<DocumentMenuTarget | null>(null);
-  const vault = useSWR<{ name: string }>("/api/vault-name", (url: string) => fetch(url).then(response => response.json()));
+  const vault = useSWR<ObsidianVaultName>("/api/vault-name", (url: string) => fetch(url).then(response => response.json()));
   const [catalog, setCatalog] = useState<Catalog>({ files: [], directories: [], ignisUrl: null, lintReport: null });
   const [view, setView] = useState<"capture" | "library" | "maintenance">("capture");
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -250,8 +251,7 @@ export default function LearningWorkspace() {
   const markdown = selected?.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "") ?? "";
   const ignis = catalog.ignisUrl;
   const editorName = ignis ? "Ignis" : "Obsidian";
-  const openUrl = (rel?: string) => ignis ? editorUrl(ignis, rel) : vault.data?.name
-    ? `obsidian://open?vault=${encodeURIComponent(vault.data.name)}${rel ? `&file=${encodeURIComponent(rel)}` : ""}` : null;
+  const openUrl = (rel?: string) => ignis ? editorUrl(ignis, rel) : obsidianUriForVault(vault.data, rel);
   function openDocumentMenu(event: MouseEvent<HTMLElement>, file: string) {
     event.preventDefault();
     const trigger = event.type === "click" ? event.currentTarget : undefined;

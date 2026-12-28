@@ -34,6 +34,47 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.equal((await api('/api/settings/vault')).absolutePath,path.join(dataRoot,'vault'));
   await api('/api/settings/vault','PUT',{path:customVault,obsidianLocalPath:customVault});
   assert.equal((await api('/api/vault-name')).name,'工作 笔记');
+  if (process.platform === 'win32') {
+    const registry = path.join(dataRoot, 'test-appdata', 'obsidian', 'obsidian.json');
+    const receiptPath = path.join(dataRoot, 'obsidian-open-receipt.txt');
+    const makeRegistry = entry => JSON.stringify({vaults:entry});
+    const decoy = {'123456789abcdef0': { path: path.join(dataRoot,'unrelated','工作 笔记') }};
+    const missing = await api('/api/settings/vault/obsidian','POST');
+    assert.deepEqual(missing,{status:'registration_required',reason:'registry_missing'});
+    fs.mkdirSync(path.dirname(registry), {recursive:true});
+    const wrong = makeRegistry(decoy);
+    fs.writeFileSync(registry,wrong);
+    assert.deepEqual(await api('/api/settings/vault/obsidian','POST'),{status:'registration_required',reason:'not_registered'});
+    assert.equal(fs.readFileSync(registry,'utf8'), wrong);
+    assert.deepEqual(await api('/api/vault-name'),{name:'工作 笔记',obsidianVaultId:null});
+    await win.loadURL(ORIGIN + '/work/settings');
+    const button = '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="在 Obsidian 中打开")';
+    await waitFor(win, `Boolean(${button})`, 'Obsidian settings button absent');
+    await win.webContents.executeJavaScript(`${button}.click()`);
+    await waitFor(win, `Boolean(document.querySelector('[aria-label="当前 Obsidian 仓库完整路径"]'))`, 'First-run Obsidian instructions not displayed');
+    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[aria-label="当前 Obsidian 仓库完整路径"]').value`),customVault);
+    // Read the actual native launch request, without opening a real OS handler.
+    const waitReceipt = async expected => {
+      const end = Date.now() + 10000;
+      while (Date.now() < end) {
+        if (fs.existsSync(receiptPath) && fs.readFileSync(receiptPath,'utf8').trim().split(/\r?\n/).includes(expected)) return;
+        await new Promise(r=>setTimeout(r,100));
+      }
+      throw new Error('Missing native Obsidian navigation receipt: '+expected);
+    };
+    await waitReceipt('obsidian://choose-vault');
+    const registered = makeRegistry({...decoy,'abcdef0123456789': {path:customVault+path.sep}});
+    fs.writeFileSync(registry,registered);
+    assert.deepEqual(await api('/api/settings/vault/obsidian','POST'),{status:'registered',vaultId:'abcdef0123456789',uri:'obsidian://open?vault=abcdef0123456789'});
+    assert.deepEqual(await api('/api/vault-name'),{name:'工作 笔记',obsidianVaultId:'abcdef0123456789'});
+    await waitFor(win, `Boolean(${button})`, 'Obsidian button did not recover');
+    await win.webContents.executeJavaScript(`${button}.click()`);
+    await waitReceipt('obsidian://open?vault=abcdef0123456789');
+    assert.equal(fs.readFileSync(registry,'utf8'),registered);
+    assert.ok(!fs.readFileSync(receiptPath,'utf8').includes('123456789abcdef0'));
+    console.log('PASS: first-run Obsidian chooser, copyable exact path, duplicate basename isolation, registered vault ID, read-only registry, native navigation receipt');
+    await win.loadURL(ORIGIN + '/work');
+  }
   await api('/api/settings/profile','PUT',{name});
   const t = await api('/api/taskbook?domain=work');
   const id = randomUUID();
@@ -59,7 +100,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.ok((await api('/api/taskbook?domain=work')).document.plans.some(p=>p.id===id));
   assert.ok(fs.existsSync(path.join(dataRoot,'data','app.db')));
   await stopBackend();
-  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners';
+  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt)';
   fs.writeFileSync(path.join(dataRoot,'smoke-receipt.txt'),receipt);
   console.log(receipt);
 }

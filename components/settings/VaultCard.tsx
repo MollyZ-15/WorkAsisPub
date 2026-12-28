@@ -12,6 +12,7 @@ interface VaultInfo {
   valid: boolean;
   aiSetup: { ready: boolean; error: string | null; switching: boolean; phase?: string };
   obsidianLocalPath: string | null;
+  desktop?: boolean;
 }
 
 const SOURCE_LABEL: Record<VaultInfo["source"], string> = {
@@ -34,6 +35,7 @@ export default function VaultCard() {
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [obsidianSetup, setObsidianSetup] = useState<string | null>(null);
   const [obsidianValue, setObsidianValue] = useState<string | null>(null);
   const [obsidianSaving, setObsidianSaving] = useState(false);
   const [obsidianError, setObsidianError] = useState<string | null>(null);
@@ -94,6 +96,30 @@ export default function VaultCard() {
   };
 
   const openObsidian = async () => {
+    // The isolated desktop can read the exact local Obsidian registry;
+    // do not guess the vault by its basename (often just "vault").
+    if (data?.desktop) {
+      setOpening(true);
+      setError(null);
+      setObsidianSetup(null);
+      try {
+        const res = await fetch("/api/settings/vault/obsidian", { method: "POST", cache: "no-store" });
+        if (!res.ok) throw new Error(`检查 Obsidian 仓库失败: ${res.status}`);
+        const status = await res.json();
+        if (status.status === "registered" && typeof status.uri === "string") {
+          window.location.href = status.uri;
+        } else if (status.status === "registration_required") {
+          setObsidianSetup(status.reason);
+          // Opens the manager, never writes or registers a vault automatically.
+          window.location.href = "obsidian://choose-vault";
+        } else throw new Error("无法确认 Obsidian 仓库状态");
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      } finally {
+        setOpening(false);
+      }
+      return;
+    }
     if (!isMac) {
       const uri = obsidianUri(data?.absolutePath ?? "");
       if (uri !== null) window.location.href = uri;
@@ -162,10 +188,15 @@ export default function VaultCard() {
             {opening ? "打开中…" : "在 Obsidian 中打开"}
           </button>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            {isMac
-              ? "首次使用会先请求退出 Obsidian（用于注册此目录为仓库），请在弹出确认时允许；之后点击即可打开。"
-              : "首次请在本机 Obsidian 中将当前目录打开为仓库。之后可通过本按钮跳转；无需同步或 Ignis。"}
+            {data.desktop
+              ? "自动按完整目录匹配已登记的仓库。首次使用时打开仓库管理器，由你选择当前文件夹；不修改 Obsidian 配置、不重启、不启用同步。"
+              : isMac
+                ? "首次使用会先请求退出 Obsidian（用于注册此目录为仓库），请在弹出确认时允许；之后点击即可打开。"
+                : "首次请在本机 Obsidian 中将当前目录打开为仓库。之后可通过本按钮跳转；无需同步或 Ignis。"}
           </p>
+          {data.desktop && obsidianSetup && (
+            <DesktopObsidianSetup path={data.absolutePath} reason={obsidianSetup} />
+          )}
         </>
       )}
       {data?.aiSetup?.ready === false && (
@@ -209,6 +240,42 @@ export default function VaultCard() {
         </p>
       )}
     </section>
+  );
+}
+
+
+/** First-run hand-off uses Obsidian's own supported vault manager; no writes. */
+export function DesktopObsidianSetup({ path, reason }: { path: string; reason: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopyStatus("已复制目录");
+    } catch {
+      // Managed desktops may deny clipboard permission. The user can
+      // still manually copy the selected exact path without any network.
+      input.current?.focus();
+      input.current?.select();
+      setCopyStatus("已选中目录，请按 Ctrl+C（Mac：⌘C）手动复制");
+    }
+  }
+  const description = reason === "registry_missing"
+    ? "未找到本机 Obsidian 配置，请确认已安装并运行过 Obsidian。"
+    : reason === "registry_unreadable" || reason === "ambiguous"
+      ? "未能确认唯一的仓库，请检查 Obsidian 的仓库管理器。"
+      : "此目录尚未在 Obsidian 中登记为仓库。";
+  return (
+    <div className="mt-2 rounded-lg border border-[var(--border)] p-3 text-xs leading-relaxed" role="status">
+      <p className="font-semibold">{description}</p>
+      <p className="mt-1">在仓库管理器中选择「打开文件夹作为仓库」（Open folder as vault），粘贴下方完整目录。完成后回到 WorkAsis，再点「在 Obsidian 中打开」。已有文件不会被搬移。</p>
+      <div className="mt-2 flex gap-2">
+        <input aria-label="当前 Obsidian 仓库完整路径" value={path} readOnly ref={input} onFocus={e => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-[var(--border)] px-2 py-1.5" />
+        <button type="button" onClick={() => void copy()} className="rounded-lg border border-[var(--border)] px-2 py-1.5">复制目录</button>
+      </div>
+      <button type="button" onClick={() => { window.location.href = "obsidian://choose-vault"; }} className="mt-2 rounded-lg border border-[var(--border)] px-2 py-1.5">打开 Obsidian 仓库管理器</button>
+      {copyStatus && <p className="mt-1">{copyStatus}</p>}
+    </div>
   );
 }
 

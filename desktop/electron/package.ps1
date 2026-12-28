@@ -15,7 +15,7 @@ if (Test-Path $stage) { throw 'A clean build directory is required' }
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
 & $node --test desktop/electron/memory-http.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
-& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts
+& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
 if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
 & $npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed' }

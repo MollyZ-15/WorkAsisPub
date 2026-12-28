@@ -22,7 +22,13 @@ function requestEnvelope(request, body) {
   return { method: request.method, path: url.pathname + url.search, headers, body };
 }
 function isObsidianOpen(value) {
-  try { const u = new URL(value); return u.protocol === 'obsidian:' && u.hostname === 'open' && !u.username && !u.password; }
+  try {
+    const u = new URL(value);
+    if (u.protocol !== 'obsidian:' || u.username || u.password || u.port) return false;
+    if (u.hostname === 'open') return true;
+    // Only the documented, argument-free Obsidian vault manager action.
+    return u.hostname === 'choose-vault' && (u.pathname === '' || u.pathname === '/') && !u.search && !u.hash;
+  }
   catch { return false; }
 }
 module.exports = { HOST, ORIGIN, MAX_BODY, MAX_IN_FLIGHT, localUrl, requestEnvelope, isObsidianOpen };

@@ -1,7 +1,7 @@
 name: Windows Electron desktop build
 on:
   push:
-    branches: [feature/electron-ipc]
+    branches: [feature/electron-ipc, fix/desktop-obsidian-only]
   workflow_dispatch:
 permissions:
   contents: read
