@@ -19,6 +19,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Repair and inspect cross-platform lockfile
+        shell: pwsh
+        run: |
+          npm.cmd install --package-lock-only --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw "Lockfile repair failed" }
+          git diff --numstat -- package-lock.json
+          git diff --no-color -- package-lock.json
+          git diff --exit-code -- package.json
+          if ($LASTEXITCODE -ne 0) { throw "Unexpected package manifest change" }
       - name: Build and test the extracted Windows zip
         shell: pwsh
         run: ./desktop/windows/package.ps1
