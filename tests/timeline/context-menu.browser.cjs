@@ -134,8 +134,10 @@ const root = path.resolve(__dirname, '../..');
         try {
           await mobile.route('**/api/**', mockApi);
           await mobile.goto(timelineUrl);
-          await mobile.getByRole('button', { name: /历史存档/ }).tap();
+          const toggle = mobile.getByRole('button', { name: /历史存档/ });
+          assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
           await mobile.locator('[aria-label="存档类型筛选"]').getByRole('button', { name: '随想', exact: true }).tap();
+          assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
           const mobileRoot = mobile.getByRole('button', { name: '随想根目录操作' });
           assert((await mobileRoot.boundingBox()).width >= 32, '触屏根目录入口应有可点击的尺寸');
           await mobileRoot.tap();

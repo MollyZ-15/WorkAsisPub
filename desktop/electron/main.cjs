@@ -5,8 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { startBridge } = require('./bridge.cjs');
 const { createCredentialStorage } = require('./credential-storage.cjs');
+const { installDisplaySettings } = require('./display-settings.cjs');
 const { prepareEnvironment } = require('./runtime-env.cjs');
-const { ORIGIN, localUrl, isObsidianOpen } = require('./local-origin.cjs');
+const { ORIGIN, localUrl, isObsidianOpen, officialBrowserUrl } = require('./local-origin.cjs');
 const selfTest = process.argv.includes('--self-test');
 const dataRoot = selfTest
   ? fs.mkdtempSync(path.join(os.tmpdir(), 'WorkAsis 桌面验收 '))
@@ -44,6 +45,14 @@ async function openObsidian(target) {
   if (selfTest) { fs.appendFileSync(path.join(dataRoot, 'obsidian-open-receipt.txt'), target + '\n'); return; }
   await shell.openExternal(target);
 }
+async function openOfficialBrowser(target) {
+  // Exact allowlist re-validation at the native boundary. The self-test records
+  // the same handoff without actually opening a browser or account session.
+  const url = officialBrowserUrl(target);
+  if (!url) throw new Error('不支持的外部链接');
+  if (selfTest) { fs.appendFileSync(path.join(dataRoot, 'official-browser-open-receipt.txt'), url + '\n'); return; }
+  await shell.openExternal(url);
+}
 function route(event) {
   const target = event.url;
   if (localUrl(target)) return;
@@ -65,19 +74,23 @@ async function run() {
   ses.webRequest.onBeforeRequest({ urls: ['http://*/*','https://*/*','ws://*/*','wss://*/*'] }, (details, callback) => callback({ cancel: !localUrl(details.url) }));
   ses.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   ses.setPermissionCheckHandler(() => false);
-  // No external frames, navigation or popups. Only the exact Obsidian open
-  // command is handed to the OS; never give renderer access to shell or Node.
+  // No external frames or navigation in the renderer. Explicitly requested
+  // allowlisted public authorization links and Obsidian are handed to the OS.
   win = new BrowserWindow({
     width: 1350, height: 900, minWidth: 800, minHeight: 600, show: !selfTest,
     title: 'WorkAsis', webPreferences: {
       session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false,
+      preload: path.join(__dirname,'display-preload.cjs'),
       webSecurity: true, webviewTag: false, safeDialogs: true,
     },
   });
+  const displaySettings=installDisplaySettings({win,dataRoot,selfTest});
   win.webContents.on('will-frame-navigate', route);
   win.webContents.on('will-redirect', route);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isObsidianOpen(url)) void openObsidian(url).catch(err => log(err));
+    else if (officialBrowserUrl(url)) void openOfficialBrowser(url).catch(() =>
+      dialog.showErrorBox('无法打开系统浏览器', '请复制设置页的微信读书官方授权链接，在浏览器中手动打开。'));
     return { action: 'deny' };
   });
   win.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -88,7 +101,7 @@ async function run() {
       { type: 'separator' }, { role: 'quit', label: '退出' },
     ] },
     { label: '编辑', submenu: [{ role: 'undo' },{ role: 'redo' },{ type: 'separator' },{ role: 'cut' },{ role: 'copy' },{ role: 'paste' },{ role:'selectAll' }] },
-    { label: '视图', submenu: [{ role: 'reload' },{ role:'resetZoom' },{ role:'zoomIn' },{ role:'zoomOut' },{ role:'togglefullscreen' }] },
+    { label: '视图', submenu: [{ role: 'reload' },...displaySettings.menuItems,{ role:'togglefullscreen' }] },
   ]));
   if (selfTest) {
     // An intentionally unreachable proxy in the test session only. The virtual

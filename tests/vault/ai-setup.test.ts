@@ -2,15 +2,20 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { link, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { reconcileVaultAi, vaultAiFiles } from "@/lib/vault/ai-setup";
+import { reconcileVaultAi, vaultAiFiles, LEGACY_VAULT_AGENTS } from "@/lib/vault/ai-setup";
+import { TEMPLATE_LIBRARY } from "@/lib/settings/template-library";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "vault-ai-")); });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }); });
 
-it("writes exactly four managed files and skips identical content", async () => {
+it("seeds Chinese rules and all local templates with no invocation; skips identical content", async () => {
   expect((await reconcileVaultAi(root)).ready).toBe(true);
-  expect(await readdir(root)).toEqual([".workasis", "AGENTS.md", "CLAUDE.md"]);
+  expect(await readFile(path.join(root, "AGENTS.md"), "utf8")).toContain("WorkAsis 数据仓库规则");
+  expect(TEMPLATE_LIBRARY.filter(i=>i.category==="system")).toHaveLength(9);
+  expect(TEMPLATE_LIBRARY.filter(i=>i.category==="journal")).toHaveLength(7);
+  expect(TEMPLATE_LIBRARY.filter(i=>i.category==="manual")).toHaveLength(2);
+  for(const item of TEMPLATE_LIBRARY) expect(await readFile(path.join(root,item.rel),"utf8")).toBe(item.defaultText);
   expect(await readdir(path.join(root, ".workasis"))).toEqual(["ai-setup.json", "data-guide.md"]);
   const before = await stat(path.join(root, "AGENTS.md"));
   expect((await reconcileVaultAi(root)).ready).toBe(true);
@@ -21,16 +26,17 @@ it("writes exactly four managed files and skips identical content", async () => 
   expect(JSON.parse(metadata).templateVersion).toBeGreaterThan(0);
 });
 
-it("overwrites custom/old files, repairs missing files and preserves unrelated files", async () => {
+it("preserves custom rule files, repairs missing files and preserves unrelated files", async () => {
   await reconcileVaultAi(root);
   await writeFile(path.join(root, "AGENTS.md"), "custom");
   await writeFile(path.join(root, ".workasis/ai-setup.json"), '{"templateVersion":0}');
   await writeFile(path.join(root, "keep.md"), "private");
   await rm(path.join(root, "CLAUDE.md"));
   await reconcileVaultAi(root);
-  for (const [rel, text] of Object.entries(vaultAiFiles)) expect(await readFile(path.join(root, rel), "utf8")).toBe(text);
+  expect(await readFile(path.join(root,"AGENTS.md"),"utf8")).toBe("custom");
+  expect(await readFile(path.join(root,".workasis/ai-setup.json"),"utf8")).toBe('{"templateVersion":0}');
+  expect(await readFile(path.join(root,"CLAUDE.md"),"utf8")).toBe(vaultAiFiles["CLAUDE.md"]);
   expect(await readFile(path.join(root, "keep.md"), "utf8")).toBe("private");
-  expect(await readdir(root)).toHaveLength(4);
 });
 
 it("returns a specific error without following managed symlinks", async () => {
@@ -65,7 +71,31 @@ it("本地镜像自动创建并修复托管 AI 文件", async () => {
   await writeFile(path.join(root, "AGENTS.md"), "old version");
   await rm(path.join(root, "CLAUDE.md"));
   expect((await reconcileVaultAi(root)).ready).toBe(true);
-  for (const [rel, text] of Object.entries(vaultAiFiles)) {
-    expect(await readFile(path.join(root, rel), "utf8")).toBe(text);
-  }
+  expect(await readFile(path.join(root,"AGENTS.md"),"utf8")).toBe("old version");
+  expect(await readFile(path.join(root,"CLAUDE.md"),"utf8")).toBe(vaultAiFiles["CLAUDE.md"]);
+});
+
+
+it("only migrates exact released old default with a backup; custom templates including empty remain untouched", async () => {
+  await reconcileVaultAi(root);
+  await writeFile(path.join(root,"AGENTS.md"),LEGACY_VAULT_AGENTS);
+  const first = TEMPLATE_LIBRARY[0];
+  const second = TEMPLATE_LIBRARY[1];
+  await writeFile(path.join(root,first.rel),"用户修改");
+  await writeFile(path.join(root,second.rel),"");
+  await writeFile(path.join(root,"CLAUDE.md"),"custom helper");
+  expect((await reconcileVaultAi(root)).ready).toBe(true);
+  expect(await readFile(path.join(root,"AGENTS.md"),"utf8")).toBe(vaultAiFiles["AGENTS.md"]);
+  expect(await readFile(path.join(root,".workasis/AGENTS.v3.bak"),"utf8")).toBe(LEGACY_VAULT_AGENTS);
+  expect(await readFile(path.join(root,first.rel),"utf8")).toBe("用户修改");
+  expect(await readFile(path.join(root,second.rel),"utf8")).toBe("");
+  expect(await readFile(path.join(root,"CLAUDE.md"),"utf8")).toBe("custom helper");
+});
+
+it("does not seed through a junction/symlinked template directory", async () => {
+  await mkdir(path.join(root,"elsewhere"));
+  await symlink(path.join(root,"elsewhere"),path.join(root,"Templates"));
+  const result = await reconcileVaultAi(root);
+  expect(result.ready).toBe(false);
+  expect(await readdir(path.join(root,"elsewhere"))).toEqual([]);
 });

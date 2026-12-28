@@ -43,7 +43,7 @@ export default function WereadCard({
 
   return (
     <CardShell card={card} action={
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="min-h-9 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold">
+      <button type="button" data-weread-manage aria-label="配置微信读书" aria-haspopup="dialog" onClick={() => setOpen(true)} className="min-h-9 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold">
         管理
       </button>
     }>

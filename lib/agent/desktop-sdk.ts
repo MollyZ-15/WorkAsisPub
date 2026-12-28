@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { DesktopSdkClient } from "@/server/desktop-sdk/client.mjs";
 import { appDbPath } from "@/lib/env";
@@ -17,12 +17,12 @@ export interface SdkHistory {
 export interface SdkJobContext { history: SdkHistory; root: string }
 type SdkClient = InstanceType<typeof DesktopSdkClient>;
 type Job = { scoped:boolean; client: SdkClient; generation: string; domain: Domain; fingerprint: string; history: string; controller: AbortController; };
-type State = {key?: string; model: string; jobs: Map<string, Job>; cancelled:Map<string,number>; supported:boolean; remembered:boolean; unreadable?:boolean; initialized?:Promise<void>;configuration?:Promise<void>};
+type State = {key?: string; model: string; jobs: Map<string, Job>; cancelled:Map<string,number>; supported:boolean; remembered:boolean; unreadable?:boolean; initialized?:Promise<void>;configuration?:Promise<void>; connectionVerified?:string};
 const shared = globalThis as typeof globalThis & { __workasisDesktopSDK?: State };
 const state = (): State => shared.__workasisDesktopSDK ??= { model: "deepseek-flash", jobs: new Map(),cancelled:new Map(),supported:false,remembered:false };
 export const desktopSdkEnabled = () => process.env.AGENT_BACKEND === "desktop-sdk";
 function key() { return state().key ?? process.env.WORKASIS_DEEPSEEK_API_KEY ?? ""; }
-export function desktopSdkConfiguration() { return { configured: !!key(), model: state().model, secureStorage:state().supported, remembered:state().remembered, unreadable:state().unreadable??false }; }
+export function desktopSdkConfiguration() { return { configured: !!key(), model: state().model, secureStorage:state().supported, remembered:state().remembered, unreadable:state().unreadable??false, connectionVerified:desktopSdkConnectionVerified() }; }
 export async function initializeDesktopSdkCredentials() {
   if(!desktopSdkEnabled()) return;
   const current=state();
@@ -38,6 +38,50 @@ export async function initializeDesktopSdkCredentials() {
 export function desktopSdkFingerprint() {
   return createHash("sha256").update(JSON.stringify([state().model,key()])).digest("hex");
 }
+export function desktopSdkConnectionVerified(): boolean {
+  return !!key() && !state().configuration && state().connectionVerified === desktopSdkFingerprint();
+}
+
+/** Explicit setup probe: one fixed canary, never a normal chat or a vault-backed session.
+ * It deliberately works while AI is disabled. No user-provided prompt or source data
+ * enter this operation, and a config switch/clear cancels it with the other SDK jobs.
+ */
+export async function testDesktopSdkConnection(signal?: AbortSignal): Promise<{ model: string }> {
+  await initializeDesktopSdkCredentials();
+  const current = state();
+  if (current.configuration || !key()) throw new Error("请先配置 API Key");
+  const fingerprint = desktopSdkFingerprint();
+  const model = current.model;
+  const controller = new AbortController();
+  const id = `health:${randomUUID()}`;
+  const turnSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+  // One probe at a time, and no unbounded standalone jobs.
+  if (current.jobs.size >= 4 || [...current.jobs.keys()].some(job => job.startsWith("health:"))) {
+    throw new Error("AI 连接测试正忙");
+  }
+  turnSignal.throwIfAborted();
+  current.connectionVerified = undefined;
+  const history: SdkHistory = { domain: "life", from: "0000-01-01", to: "0000-01-01", notes: [] };
+  const client = new DesktopSdkClient({
+    key: key(), model, history,
+    ...(process.env.WORKASIS_SDK_SELFTEST === "1" ? {testPreload:path.resolve("tests/desktop-sdk/provider.cjs")} : {}),
+  });
+  const job: Job = { scoped:false, client, generation:"", domain:"life", fingerprint, history:"", controller };
+  current.jobs.set(id, job);
+  try {
+    const reply = await client.turn("只回复 ok，不读取任何资料", turnSignal);
+    turnSignal.throwIfAborted();
+    if (current.configuration || desktopSdkFingerprint() !== fingerprint || current.jobs.get(id) !== job)
+      throw new Error("连接配置已变化，请重新测试");
+    if (!reply.trim()) throw new Error("模型未返回内容");
+    current.connectionVerified = fingerprint;
+    return { model };
+  } finally {
+    if (current.jobs.get(id) === job) current.jobs.delete(id);
+    await client.close().catch(() => {});
+  }
+}
+
 export async function configureDesktopSdk(value: string, model: string, remember=false) {
   const current=state();
   const next=(current.configuration??Promise.resolve()).catch(()=>{}).then(()=>applyDesktopSdkConfiguration(value,model,remember));
@@ -55,6 +99,7 @@ async function applyDesktopSdkConfiguration(value: string, model: string, rememb
   state().supported=status.supported;state().remembered=status.remembered;state().unreadable=false;
   state().key = nextKey;
   state().model = model;
+  state().connectionVerified = undefined;
 }
 export async function cancelDesktopSdk() {
   const jobs = Array.from(state().jobs.entries());

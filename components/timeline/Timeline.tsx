@@ -78,6 +78,13 @@ function title(record: RecordKey) {
   );
 }
 
+const typeFilters: [string, string][] = [
+  ["all", "全部"],
+  ["diary", "日记"],
+  ["review", "复盘"],
+  ["musing", "随想"],
+];
+
 export default function Timeline({
   initialDate,
   initialId,
@@ -540,6 +547,13 @@ export default function Timeline({
         <span className="min-w-0 flex-1 truncate text-[var(--muted-foreground)]">{title(selected)} · {labels[selected.kind]}</span>
         <span aria-hidden="true">{archiveOpen ? "▴" : "▾"}</span>
       </button>
+      {!isWork && (
+        <div aria-label="存档类型筛选" className="mb-3 flex shrink-0 flex-wrap gap-1 md:hidden">
+          {typeFilters.map(([value,label]) => (
+            <button key={value} type="button" aria-pressed={filter===value} onClick={()=>{setFilter(value);setArchiveOpen(true);}} className={`${button} !px-3 whitespace-nowrap aria-pressed:!bg-[var(--primary)] aria-pressed:text-white`}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col items-stretch gap-4 md:flex-row">
         <aside
           id="timeline-history"
@@ -553,14 +567,9 @@ export default function Timeline({
           {!isWork && (
           <div
             aria-label="存档类型筛选"
-            className="mb-4 flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] pb-4"
+            className="mb-4 flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] pb-4 max-md:hidden"
           >
-            {[
-              ["all", "全部"],
-              ["diary", "日记"],
-              ["review", "复盘"],
-              ["musing", "随想"],
-            ].map(([value, label]) => (
+            {typeFilters.map(([value, label]) => (
               <button
                 key={value}
                 type="button"

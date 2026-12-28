@@ -13,10 +13,10 @@ $stage = Join-Path $dist 'WorkAsis-Desktop-Windows-x64'
 if (Test-Path $stage) { throw 'A clean build directory is required' }
 & $npm ci --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-& $node --test desktop/electron/memory-http.test.cjs desktop/electron/credential-storage.test.cjs
+& $node --test desktop/electron/memory-http.test.cjs desktop/electron/credential-storage.test.cjs desktop/electron/display-settings.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
-& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts
-if ($LASTEXITCODE -ne 0) { throw 'Obsidian compatibility tests failed' }
+& $npm exec -- vitest run tests/settings/vault-obsidian-ui.test.ts tests/settings/desktop-obsidian.test.ts tests/settings/desktop-ai-ui.test.ts tests/agent/desktop-health.test.ts tests/agent/ai-health.test.ts tests/settings/weread-ui.test.ts tests/weread/api-key-ui.test.ts tests/settings/extensions-state.test.ts tests/settings/layout.test.ts tests/settings/mode-card.test.ts tests/settings/template-library.test.ts
+if ($LASTEXITCODE -ne 0) { throw 'Desktop settings and compatibility tests failed' }
 & $node tests/desktop-sdk/sdk-smoke.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK MCP smoke failed' }
 & $npm run typecheck
@@ -52,7 +52,7 @@ $app = Join-Path $resources 'workasis-app'
 $runtime = Join-Path $resources 'runtime'
 New-Item -ItemType Directory -Path $shell,$app,$runtime -Force | Out-Null
 # Electron consumes the local main entry; only code and platform runtime in this folder.
-foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','credential-storage.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
+foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','credential-storage.cjs','display-settings.cjs','display-preload.cjs','settings-smoke.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
 Set-Content (Join-Path $shell 'package.json') '{"name":"WorkAsis","version":"1.0.0","main":"main.cjs","private":true}' -Encoding ascii
 # Next's standalone tracing can copy runner-specific paths; install pinned production dependencies.
 Copy-Item 'package.json','package-lock.json','next.config.ts' -Destination $app
@@ -89,10 +89,12 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Extracted pinned SDK MCP smoke failed' }
 } finally { Pop-Location }
 $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput (Join-Path $dist 'smoke-stdout.txt') -RedirectStandardError (Join-Path $dist 'smoke-stderr.txt')
-if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'Electron packaged smoke timed out' }
+if (-not $p.WaitForExit(360000)) { Stop-Process -Id $p.Id -Force; throw 'Electron packaged smoke timed out' }
 $p.Refresh()
 $logs = Get-ChildItem $env:TEMP -Directory -Filter 'WorkAsis 桌面验收 *' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($logs -and (Test-Path (Join-Path $logs.FullName 'electron.log'))) { Copy-Item (Join-Path $logs.FullName 'electron.log') (Join-Path $dist 'electron.log'); Get-Content (Join-Path $dist 'electron.log') }
+if ($logs) { Get-ChildItem $logs.FullName -Filter 'settings-*.png' -File | Copy-Item -Destination $dist }
+if (Test-Path (Join-Path $dist 'smoke-stdout.txt')) { Get-Content (Join-Path $dist 'smoke-stdout.txt') | Where-Object { $_ -like 'SETTINGS_VISUAL *' } }
 if ($p.ExitCode -ne 0) { throw "Electron extracted bundle smoke failed ($($p.ExitCode))" }
 if (-not $logs -or -not (Test-Path (Join-Path $logs.FullName 'smoke-receipt.txt'))) { throw 'Missing actual Chromium smoke receipt' }
 Get-Content (Join-Path $logs.FullName 'smoke-receipt.txt')

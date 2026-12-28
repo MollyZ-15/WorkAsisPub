@@ -15,6 +15,16 @@ global.fetch=async (resource,opts)=>{
   const last=body.messages.at(-1);
   const all=JSON.stringify(body.messages);
   assert.ok(!all.includes('OUTSIDE_PERIOD_DECOY'));
+  // The actual SDK receives only the fixed setup canary. Deliberately fail
+  // a synthetic credential without calling any real provider.
+  if (all.includes('只回复 ok，不读取任何资料')) {
+    assert.equal(body.messages.filter(message=>message.role==="user").length,1);
+    assert.ok(!all.includes('fixture-work-history'));
+    if(process.env.DEEPSEEK_API_KEY==='sk-fixture-failure') return new Response(
+      JSON.stringify({type:'error',error:{type:'authentication_error',message:'synthetic credential rejected'}}),
+      {status:401,headers:{'content-type':'application/json'}});
+  }
+
   if(all.includes('CANCEL_FIXTURE')) await new Promise((resolve,reject)=>{const t=setTimeout(resolve,5000);opts.signal?.addEventListener('abort',()=>{clearTimeout(t);reject(new Error('cancelled'))},{once:true});});
   const usage={input_tokens:1,output_tokens:1};
   const common=[['message_start',{type:'message_start',message:{id:'fixture-message',type:'message',role:'assistant',model:'deepseek-flash',content:[],stop_reason:null,usage}}]];

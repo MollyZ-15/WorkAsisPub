@@ -9,7 +9,7 @@ export async function initializeCurrentVaultAi(): Promise<void> {
     const owner = beginVaultSwitch(db);
     try {
       const root = path.resolve(vaultPath());
-      // reconcile 落盘,不一致就覆盖到当前版本。
+      // 首次播种并安全迁移精确匹配旧默认的模板；自定义文件保持原样。
       const status = await reconcileVaultAi(root);
       finishVaultSwitch(db, root, status, owner);
       if (!status.ready) console.error(`[vault-ai] ${status.error}`);

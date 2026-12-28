@@ -7,6 +7,7 @@ import {
   RESEARCH_DIR,
   WORK_DIRECTORIES,
   WORK_SEED_FILES,
+  WORK_V3_AGENTS,
   ensureWorkScaffold,
   meetingNoteRel,
   researchRel,
@@ -165,4 +166,16 @@ describe("同步边界", () => {
   it("骨架含缓存目录", () => {
     expect(WORK_DIRECTORIES).toContain("Work/.cache");
   });
+});
+
+
+it("creates empty optional performance/award directories without adding private material or overwriting edits", async () => {
+  await ensureWorkScaffold(root);
+  for(const rel of ["Work/绩效","Work/各种获奖"]) expect(await readdir(path.join(root,rel))).toEqual([]);
+  await writeFile(path.join(root,"Work/AGENTS.md"),WORK_V3_AGENTS);
+  await writeFile(path.join(root,"Work/绩效/自评.md"),"已有自评");
+  expect((await ensureWorkScaffold(root)).ready).toBe(true);
+  expect(await readFile(path.join(root,"Work/AGENTS.md"),"utf8")).toContain("绩效及获奖资料");
+  expect(await readFile(path.join(root,".workasis/Work-AGENTS.v3.bak"),"utf8")).toBe(WORK_V3_AGENTS);
+  expect(await readFile(path.join(root,"Work/绩效/自评.md"),"utf8")).toBe("已有自评");
 });

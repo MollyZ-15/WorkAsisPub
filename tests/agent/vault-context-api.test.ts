@@ -146,12 +146,12 @@ it.each(["before-forward", "after-forward"])("revocation %s releases only known-
   }
 });
 
-it("startup repairs deleted and outdated rules and reports initialization failure", async () => {
+it("startup repairs deleted rules, preserves user rules and reports initialization failure", async () => {
   await rm(path.join(root, "CLAUDE.md"));
   await writeFile(path.join(root, "AGENTS.md"), "outdated");
   await initializeCurrentVaultAi();
   expect(await readFile(path.join(root, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n");
-  expect(await readFile(path.join(root, "AGENTS.md"), "utf8")).toContain("WorkAsis Vault Rules");
+  expect(await readFile(path.join(root, "AGENTS.md"), "utf8")).toBe("outdated");
   await rm(path.join(root, "AGENTS.md"));
   await mkdir(path.join(root, "AGENTS.md"));
   const log = vi.spyOn(console, "error").mockImplementation(() => {});

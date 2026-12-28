@@ -10,8 +10,10 @@ import WeekBoard from "./WeekBoard";
 import MonthBoard from "./MonthBoard";
 import type { MarkerKey } from "./CalendarPreview";
 
-const tool =
-  "min-h-8 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs hover:bg-[var(--muted)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]";
+const toolBase =
+  "rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs hover:bg-[var(--muted)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]";
+const tool = `${toolBase} min-h-8`;
+const dayTool = `${toolBase} min-w-11 min-h-11`;
 const panel = "rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3";
 
 export default function ExecutionPanel<T extends SchedulablePlan>({
@@ -101,6 +103,10 @@ export default function ExecutionPanel<T extends SchedulablePlan>({
   const parents = new Set(plans.map(p => p.parentId));
   const contextPlans = plans.filter(p => p.schedule.precision === "day" && p.schedule.start <= days[days.length - 1] && p.schedule.end >= days[0] && (parents.has(p.id) || p.schedule.start !== p.schedule.end));
 
+  function shiftDay(offset: -1 | 1) {
+    onNavigate({ date: dayjs(date).add(offset, "day").format("YYYY-MM-DD") });
+  }
+
   function boardHeader(view: "week" | "month") {
     const anchor = date;
     return (
@@ -157,7 +163,18 @@ export default function ExecutionPanel<T extends SchedulablePlan>({
 
   return (
     <div className="space-y-4">
-      {exec === "today" && <div className="flex items-center justify-between"><h3 className="text-sm font-medium">{dayjs(date).format("M月D日")} · 周{"日一二三四五六"[dayjs(date).day()]}</h3><button className={tool} onClick={onBackToDay}>今天</button></div>}
+      {exec === "today" && (
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h3 aria-live="polite" className="text-sm font-medium">
+            {dayjs(date).format("M月D日")} · 周{"日一二三四五六"[dayjs(date).day()]}
+          </h3>
+          <div className="flex gap-1">
+            <button type="button" aria-label="上一天" className={dayTool} onClick={() => shiftDay(-1)}>‹</button>
+            <button type="button" className={dayTool} onClick={onBackToDay}>今天</button>
+            <button type="button" aria-label="下一天" className={dayTool} onClick={() => shiftDay(1)}>›</button>
+          </div>
+        </div>
+      )}
 
       {exec !== "today" && periodSummary}
 

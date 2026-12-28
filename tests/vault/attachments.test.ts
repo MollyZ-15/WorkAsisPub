@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,7 +18,7 @@ beforeEach(async () => {
     { id: "h_sport001", name: "运动" }, { id: "h_paint001", name: "画画" }, { id: "h_ab-cd_12", name: "../etc<pwd>" },
   ] }));
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => { vi.useRealTimers(); return rm(dir, { recursive: true, force: true }); });
 
 describe("打卡照片写盘", () => {
   it("照片落 Personal/Attachments/Habits/YYYY/MM/ 且当日笔记 media 区块含嵌入", async () => {
@@ -42,7 +42,9 @@ describe("打卡照片写盘", () => {
   });
 
   it("同名照片自动去重不覆盖", async () => {
-    // 同一秒内同名上传两次
+    // 同一秒内同名上传两次：固定时钟，避免慢机器上的跨秒偶发失败。
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
     const a = await saveHabitPhoto(store, {
       date: "2026-09-08",
       habit: "h_sport001",

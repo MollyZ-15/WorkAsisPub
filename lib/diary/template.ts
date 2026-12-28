@@ -1,8 +1,9 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { VaultStore } from "@/lib/vault/store";
 
-const rel = "Templates/日记模板.md";
-const DIARY_TEMPLATE_SEED = "### 高光时刻\n\n\n### 感恩小事\n\n\n### 随口说说\n\n";
+export const DIARY_TEMPLATE_REL = "Templates/日记模板.md";
+const rel = DIARY_TEMPLATE_REL;
+export const DIARY_TEMPLATE_SEED = "### 高光时刻\n\n\n### 感恩小事\n\n\n### 随口说说\n\n";
 
 export function validateDiaryTemplate(content: unknown): asserts content is string {
   if (typeof content !== "string" || !content.trim()) throw new Error("模板内容不能为空");

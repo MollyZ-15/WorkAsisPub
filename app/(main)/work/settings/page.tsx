@@ -11,5 +11,5 @@ export const dynamic = "force-dynamic";
  * 若指向生活域的 `/settings`，点一下模式就变回 Life，导航整排换成生活那套。
  */
 export default function WorkSettingsPage() {
-  return <SettingsCenter authEnabled={!authDisabled} />;
+  return <SettingsCenter authEnabled={!authDisabled} desktop={process.env.WORKASIS_DESKTOP === "1"} />;
 }

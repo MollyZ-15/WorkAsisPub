@@ -15,19 +15,37 @@ async function waitFor(win, expression, message, timeout = 30000) {
   throw new Error(message);
 }
 async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
+  // Works before and after settings-category UI is merged.
+  const settingsTab=async name=> {
+    await win.webContents.executeJavaScript(`document.querySelector('[data-settings-tab="${name}"]')?.click()`);
+  };
+  const action=async name=> {
+    const selector=JSON.stringify('[data-ai-action="'+name+'"]');
+    await waitFor(win,`Boolean(document.querySelector(${selector}) && !document.querySelector(${selector}).matches(':disabled'))`, 'AI action unavailable: '+name);
+    await win.webContents.executeJavaScript(`document.querySelector(${selector}).click()`);
+  };
+  const feedback=async text=>waitFor(win,`document.querySelector('[data-ai-feedback]')?.textContent.includes(${JSON.stringify(text)})`,'Missing AI action feedback: '+text,45000);
+  const enterKey=async key=>{
+    await waitFor(win,`Boolean(document.querySelector('[data-ai-input="key"]'))`,'AI credential field missing');
+    await win.webContents.executeJavaScript(`document.querySelector('[data-ai-input="key"]').focus()`);
+    await win.webContents.insertText(key);
+    await waitFor(win,`document.querySelector('[data-ai-input="key"]').value===${JSON.stringify(key)}`,'AI input did not update');
+  };
   const name = '桌面 IPC 用户';
   const customVault = path.join(dataRoot,'工作 笔记');
   fs.mkdirSync(customVault);
+  const customizedAgents='# 用户自定义规则\n不要覆盖此文件。\n';
+  fs.writeFileSync(path.join(customVault,'AGENTS.md'),customizedAgents);
   await win.loadURL(ORIGIN + '/work');
   assert.equal(win.webContents.getURL(), ORIGIN + '/work');
   await waitFor(win, 'document.body.innerText.includes("任务书")', 'Work UI did not render');
   assert.equal(await win.webContents.executeJavaScript('typeof require'), 'undefined');
   assert.equal(await win.webContents.executeJavaScript('typeof process'), 'undefined');
   // Actual Chromium fetch requests, not a Node-only smoke test.
-  const api = async (url, method='GET', data) => {
+  const api = async (url, method='GET', data, expected=200) => {
     const code = `(async()=>{const r=await fetch(${JSON.stringify(url)},${JSON.stringify({method,headers:{'content-type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})})});return {status:r.status,body:await r.json()}})()`;
     const result = await win.webContents.executeJavaScript(code);
-    assert.equal(result.status,200,JSON.stringify(result));
+    assert.equal(result.status,expected,JSON.stringify(result));
     return result.body;
   };
   const sdkState=await api('/api/settings/ai');
@@ -38,12 +56,76 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   const secretFile=path.join(dataRoot,'desktop-sdk.credentials.enc');
   assert.ok(!fs.existsSync(secretFile));
   await win.loadURL(ORIGIN+'/work/settings');
+  await require('./settings-smoke.cjs').settingsSmoke({win,dataRoot,waitFor});
+  await settingsTab('ai');
   await waitFor(win,'document.body.innerText.includes("桌面 AI（DSH SDK）")','SDK configuration card absent');
   assert.equal(await win.webContents.executeJavaScript('Boolean(document.querySelector("iframe"))'),false);
+  for(const name of ['configure','clear','test','enable']) {
+    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-ai-action="${name}"]')?.matches(':disabled')`),true,`Expected unconfigured action disabled: ${name}`);
+  }
+  assert.equal((await api('/api/settings/ai','POST',{sdkAction:'configure',key:'',model:'deepseek-flash'},400)).error,'请输入非空 API Key，并选择模型');
+  assert.equal((await api('/api/ai/health','GET',undefined,405)).ok,false);
+  assert.equal((await api('/api/ai/health','POST',undefined,400)).ok,false);
+
+  // New-install templates must be visible even with AI disabled. Use actual
+  // Chromium controls, then verify the file and the confirmed reset readback.
+  const templateRoot = path.join(dataRoot,'vault');
+  const templates=await api('/api/settings/templates');
+  assert.equal(templates.items.length,18);
+  assert.ok(templates.items.every(item=>item.exists&&fs.existsSync(path.join(templateRoot,item.rel))));
+  assert.ok(fs.readFileSync(path.join(templateRoot,'AGENTS.md'),'utf8').includes('# WorkAsis 数据仓库规则'));
+  for(const dir of ['绩效','各种获奖']) assert.ok(fs.statSync(path.join(templateRoot,'Work',dir)).isDirectory());
+  await waitFor(win,'document.querySelector("#template-choice")?.value==="system-encouragement"','Default template not visible');
+  const item=templates.items.find(x=>x.id==='system-encouragement');
+  const fixtureText='桌面模板编辑验收：仅本地合成文本';
+  await win.webContents.executeJavaScript('document.querySelector("#template-text").select()');
+  await win.webContents.insertText(fixtureText);
+  await waitFor(win,`document.querySelector("#template-text")?.value===${JSON.stringify(fixtureText)}`,'Template edit failed');
+  const clickTemplateButton=async label=>{
+    const button=`[...document.querySelectorAll("button")].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled)`;
+    await waitFor(win,`Boolean(${button})`,'Template button missing: '+label);
+    await win.webContents.executeJavaScript(`${button}.click()`);
+  };
+  await clickTemplateButton('保存模板');
+  await waitFor(win,'document.body.innerText.includes("已保存到当前本地数据目录")','Template save feedback missing');
+  assert.equal(fs.readFileSync(path.join(templateRoot,item.rel),'utf8'),fixtureText);
+  await clickTemplateButton('恢复默认');
+  assert.equal(fs.readFileSync(path.join(templateRoot,item.rel),'utf8'),fixtureText);
+  await clickTemplateButton('确认恢复');
+  await waitFor(win,'document.body.innerText.includes("已恢复默认")','Template reset feedback missing');
+  assert.equal(fs.readFileSync(path.join(templateRoot,item.rel),'utf8'),item.content);
+  assert.equal((await api('/api/settings/ai')).enabled,false);
+  console.log('PASS: 18 local templates initialized, Chinese vault rules and empty work folders, actual editor save and confirmed reset, no AI enabled');
+
+  // Exercise the real authorization link, not an API-only assertion.
+  await settingsTab('extensions');
+  await waitFor(win,`Boolean(document.querySelector('[data-extension-add="weread"],[data-weread-manage]'))`,'WeRead optional settings entry absent');
+  await win.webContents.executeJavaScript(`document.querySelector('[data-extension-add="weread"]')?.click()`);
+  await waitFor(win,`Boolean(document.querySelector('[data-weread-manage],[data-weread-auth-link]'))`,'WeRead manage entry absent');
+  await win.webContents.executeJavaScript(`if(!document.querySelector('[data-weread-auth-link]')) document.querySelector('[data-weread-manage]')?.click()`);
+  await waitFor(win,`Boolean(document.querySelector('[data-weread-auth-link]'))`,'Official WeRead link absent');
+  await win.webContents.executeJavaScript(`(()=>{const a=document.querySelector('[data-weread-auth-link]');const d=a.closest('details');if(d&&!d.open)d.querySelector('summary').click();a.click();})()`);
+  await waitFor(win,`document.querySelector('[data-weread-auth-feedback]')?.textContent.includes('已请求系统浏览器')`,'Missing authorization click feedback');
+  const authUrl='https://weread.qq.com/r/weread-skills';
+  assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-weread-auth-url]').value`),authUrl);
+  const browserReceipt=path.join(dataRoot,'official-browser-open-receipt.txt');
+  for(let i=0;i<100&&!fs.existsSync(browserReceipt);i++) await new Promise(r=>setTimeout(r,100));
+  assert.ok(fs.existsSync(browserReceipt),'Native official URL handoff missing');
+  assert.equal(fs.readFileSync(browserReceipt,'utf8').trim(),authUrl);
+  for(const bad of ['https://weread.qq.com.evil.test/r/weread-skills','https://weread.qq.com/r/weread-skills?token=fake','https://evil.invalid/']) {
+    await win.webContents.executeJavaScript(`window.open(${JSON.stringify(bad)},'_blank');void 0`);
+  }
+  await new Promise(r=>setTimeout(r,300));
+  assert.equal(fs.readFileSync(browserReceipt,'utf8').trim(),authUrl,'Unapproved external popup opened');
+  assert.equal(win.webContents.getURL(),ORIGIN+'/work/settings');
+  assert.equal(await win.webContents.executeJavaScript(`fetch(${JSON.stringify(authUrl)}).then(()=>false,()=>true)`),true,'Renderer external network must remain blocked');
+  console.log('PASS: clicked official WeRead authorization -> native browser handoff receipt; clear feedback, copyable URL, other popup/network blocked');
   await win.loadURL(ORIGIN+'/work');
   assert.equal((await api('/api/settings/vault')).absolutePath,path.join(dataRoot,'vault'));
   await api('/api/settings/vault','PUT',{path:customVault,obsidianLocalPath:customVault});
   assert.equal((await api('/api/vault-name')).name,'工作 笔记');
+  assert.equal(fs.readFileSync(path.join(customVault,'AGENTS.md'),'utf8'),customizedAgents);
+  assert.ok((await api('/api/settings/templates')).items.every(item=>item.exists));
   if (process.platform === 'win32') {
     const registry = path.join(dataRoot, 'test-appdata', 'obsidian', 'obsidian.json');
     const receiptPath = path.join(dataRoot, 'obsidian-open-receipt.txt');
@@ -58,6 +140,8 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(fs.readFileSync(registry,'utf8'), wrong);
     assert.deepEqual(await api('/api/vault-name'),{name:'工作 笔记',obsidianVaultId:null});
     await win.loadURL(ORIGIN + '/work/settings');
+    await waitFor(win, 'Boolean(document.querySelector("[data-settings-tab=data]"))', 'Data settings tab absent');
+    await win.webContents.executeJavaScript('document.querySelector("[data-settings-tab=data]").click()');
     const button = '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="在 Obsidian 中打开")';
     await waitFor(win, `Boolean(${button})`, 'Obsidian settings button absent');
     await win.webContents.executeJavaScript(`${button}.click()`);
@@ -92,12 +176,31 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(r.status,200,JSON.stringify(r));return r.body;
   };
   assert.equal(await textApi('/api/encouragement'),'');
-  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'sk-fixture-not-real',model:'deepseek-flash',remember:process.platform==='win32'});
+  // All setup operations are clicked in the real Chromium interface.
+  await win.loadURL(ORIGIN+'/work/settings');
+  await settingsTab('ai');
+  await enterKey('sk-fixture-failure');
+  await action('configure');await feedback('凭据已保存');
+  await action('test');await feedback('连接测试未完成');
+  assert.equal((await api('/api/settings/ai')).enabled,false);
+  assert.equal((await api('/api/settings/ai')).desktopSdk.connectionVerified,false);
+  assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-ai-action="enable"]').matches(':disabled')`),true);
+  await action('clear');await action('confirm-clear');await feedback('凭据已清除');
+  assert.equal((await api('/api/settings/ai')).desktopSdk.configured,false);
+  await enterKey('sk-fixture-not-real');
+  if(process.platform==='win32') await win.webContents.executeJavaScript(`(()=>{const el=document.querySelector('[data-ai-input="remember"]');if(!el.checked)el.click();})()`);
+  await action('configure');await feedback(process.platform==='win32'?'凭据已在本机加密保存':'凭据已保存');
+  await action('test');await feedback('连接测试通过');
+  assert.equal((await api('/api/settings/ai')).enabled,false);
+  assert.equal((await api('/api/settings/ai')).desktopSdk.connectionVerified,true);
+  assert.equal(await textApi('/api/encouragement'),'');
+  console.log('PASS: actual desktop AI controls: blank-key rejection, failed canary visible, clearing, successful canary independent of AI authorization');
   if(process.platform==='win32') {
     assert.ok(fs.existsSync(secretFile));assert.ok(!fs.readFileSync(secretFile).includes('sk-fixture-not-real'));
     assert.equal((await api('/api/settings/ai')).desktopSdk.remembered,true);
   }
-  await api('/api/settings/ai','POST',{enabled:true});
+  await action('enable');await feedback('AI 已开启，可以');
+  assert.equal((await api('/api/settings/ai')).enabled,true);
   assert.equal(await textApi('/api/encouragement'),'fixture reply');
   assert.equal(await textApi('/api/encouragement'),'fixture reply');
   await win.loadURL(ORIGIN+'/');
@@ -116,7 +219,10 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,null);
   await api('/api/settings/vault','PUT',{path:customVault});
   assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,savedDraft);
-  await api('/api/settings/ai','POST',{enabled:false});
+  await win.loadURL(ORIGIN+'/work/settings');
+  await settingsTab('ai');
+  await action('disable');await feedback('AI 已关闭，正在执行');
+  assert.equal((await api('/api/settings/ai')).enabled,false);
   assert.equal(await textApi('/api/encouragement'),'');
   await win.loadURL(ORIGIN+'/work');
   console.log('PASS: packaged SDK desktop opt-in, actual daily encouragement UI/cache, multi-turn scoped history review, saved draft readback and domain isolation');
@@ -149,11 +255,15 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.equal(restarted.enabled,false);
   assert.equal(restarted.desktopSdk.configured,process.platform==='win32');
   assert.equal(restarted.desktopSdk.remembered,process.platform==='win32');
-  await api('/api/settings/ai','POST',{sdkConfiguration:true,key:'',model:'deepseek-flash',remember:false});
+  if(restarted.desktopSdk.configured){
+    await win.loadURL(ORIGIN+'/work/settings');
+    await settingsTab('ai');
+    await action('clear');await action('confirm-clear');await feedback('凭据已清除');
+  }
   assert.ok(!fs.existsSync(secretFile));
   const cleared=await api('/api/settings/ai');assert.equal(cleared.desktopSdk.configured,false);assert.equal(cleared.desktopSdk.remembered,false);
   await stopBackend();
-  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear';
+  const receipt = 'PASS: Electron Chromium UI, bad-proxy session, RSC navigation, task CRUD, custom vault, SQLite profile, restart persistence, zero TCP listeners; Obsidian first-run chooser and registered vault ID (Windows isolated registry and OS-handoff receipt); SDK result and OS-encrypted opt-in credential restart+clear; guided AI setup and official browser handoff; four settings tabs, native app zoom, folder chooser, optional integrations; 18 local templates, Chinese rules, work folders, custom file preservation and confirmed editor reset';
   fs.writeFileSync(path.join(dataRoot,'smoke-receipt.txt'),receipt);
   console.log(receipt);
 }

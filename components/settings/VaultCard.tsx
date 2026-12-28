@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import useSWR from "swr";
 import { folderNameFromRelativePaths, obsidianUri } from "@/lib/settings/obsidian-uri";
+import { desktopSettings } from "@/lib/settings/desktop-settings";
 
 interface VaultInfo {
   path: string;
@@ -30,15 +31,15 @@ const fetcher = async (url: string): Promise<VaultInfo> => {
 /** 数据位置卡:markdown(vault)存放目录,指到同步盘文件夹即随盘同步;保存后立即生效,不搬移已有文件。 */
 export default function VaultCard() {
   const [saving, setSaving] = useState(false);
-  const { data, mutate } = useSWR("/api/settings/vault", fetcher, { refreshInterval: saving ? 300 : 0 });
+  const { data, error: loadError, mutate } = useSWR("/api/settings/vault", fetcher, { refreshInterval: saving ? 300 : 0 });
   const [value, setValue] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState(false);
   const [obsidianSetup, setObsidianSetup] = useState<string | null>(null);
-  const [obsidianValue, setObsidianValue] = useState<string | null>(null);
-  const [obsidianSaving, setObsidianSaving] = useState(false);
   const [obsidianError, setObsidianError] = useState<string | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [backupStatus, setBackupStatus] = useState("");
 
   const current = data?.override ?? "";
   const input = value ?? current;
@@ -46,38 +47,20 @@ export default function VaultCard() {
     typeof navigator !== "undefined" &&
     /Macintosh|Mac OS X/.test(navigator.userAgent);
 
-  const saveObsidianLocal = async () => {
-    if (obsidianSaving) return;
-    setObsidianSaving(true);
-    setObsidianError(null);
-    try {
-      const res = await fetch("/api/settings/vault", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ obsidianLocalPath: obsidianValue ?? data?.obsidianLocalPath ?? "" }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        setObsidianError(body?.error ?? `保存失败: ${res.status}`);
-        return;
-      }
-      await mutate();
-    } catch (reason) {
-      setObsidianError(`保存未确认,请刷新后重试:${reason instanceof Error ? reason.message : String(reason)}`);
-    } finally {
-      setObsidianSaving(false);
-    }
-  };
-
-  const openObsidianLocal = () => {
-    const uri = obsidianUri(data?.obsidianLocalPath ?? "");
-    if (uri !== null) window.location.href = uri;
-  };
-
   const pick = async () => {
     setPicking(true);
     setError(null);
     try {
+      if (data?.desktop) {
+        const bridge = desktopSettings();
+        if (!bridge) throw new Error("无法使用本机选择窗口，可以手动填写完整目录。");
+        const result = await bridge.pickDirectory(data.absolutePath);
+        if (!result.canceled && typeof result.path === "string") {
+          setValue(result.path);
+          setAcknowledged(false);
+        }
+        return;
+      }
       const res = await fetch("/api/settings/vault/pick", { method: "POST" });
       const body = (await res.json()) as {
         canceled?: boolean;
@@ -90,6 +73,8 @@ export default function VaultCard() {
       }
       if (body.canceled === true) return;
       if (typeof body.path === "string") setValue(body.path);
+    } catch {
+      setError("选择文件夹失败，请重试或手动填写完整目录。");
     } finally {
       setPicking(false);
     }
@@ -100,7 +85,7 @@ export default function VaultCard() {
     // do not guess the vault by its basename (often just "vault").
     if (data?.desktop) {
       setOpening(true);
-      setError(null);
+      setObsidianError(null);
       setObsidianSetup(null);
       try {
         const res = await fetch("/api/settings/vault/obsidian", { method: "POST", cache: "no-store" });
@@ -114,7 +99,7 @@ export default function VaultCard() {
           window.location.href = "obsidian://choose-vault";
         } else throw new Error("无法确认 Obsidian 仓库状态");
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setObsidianError(reason instanceof Error ? reason.message : String(reason));
       } finally {
         setOpening(false);
       }
@@ -126,14 +111,14 @@ export default function VaultCard() {
       return;
     }
     setOpening(true);
-    setError(null);
+    setObsidianError(null);
     try {
       const res = await fetch("/api/settings/vault/obsidian", { method: "POST" });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
-        setError(body?.error ?? `打开失败: ${res.status}`);
+        setObsidianError(body?.error ?? `打开失败: ${res.status}`);
       }
     } finally {
       setOpening(false);
@@ -141,7 +126,7 @@ export default function VaultCard() {
   };
 
   const save = async () => {
-    if (saving) return;
+    if (saving || (data?.desktop && !acknowledged)) return;
     setSaving(true);
     setError(null);
     try {
@@ -165,81 +150,88 @@ export default function VaultCard() {
     } finally { setSaving(false); void mutate(); }
   };
 
+  async function openBackupFolder() {
+    setBackupStatus("");
+    try {
+      const bridge = desktopSettings();
+      if (!bridge || !(await bridge.openDataFolder()).ok) throw Error();
+      setBackupStatus("已打开数据目录。");
+    } catch {
+      setBackupStatus("无法打开数据目录，请通过菜单 WorkAsis → 打开数据目录，或在文件管理器中打开。");
+    }
+  }
+
   return (
-    <section className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
-      <h2 className="text-[15px] font-bold">数据位置</h2>
-      <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-        markdown(日记/目标/模板等)的本机存放目录。建议选择独立的本地文件夹；改动立即生效，只切换位置，不搬移已有文件。留空保存 = 恢复默认(环境变量 VAULT_PATH)。保存会直接覆盖 AGENTS.md、CLAUDE.md、.workasis/data-guide.md 和 .workasis/ai-setup.json，不备份或合并。先停止旧目录 AI 任务并安全完成写入，再切换；旧会话保留为历史。
-      </p>
-      {data !== undefined && (
-        <p className="mt-2 text-xs break-all text-[var(--muted-foreground)]">
-          当前:{data.absolutePath}({SOURCE_LABEL[data.source]}
-          {data.valid ? "" : ",目录不可用"})
-        </p>
-      )}
-      {data?.valid === true && (
-        <>
-          <button
-            type="button"
-            onClick={() => void openObsidian()}
-            disabled={opening}
-            className="mt-2 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
-          >
-            {opening ? "打开中…" : "在 Obsidian 中打开"}
-          </button>
-          <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            {data.desktop
-              ? "自动按完整目录匹配已登记的仓库。首次使用时打开仓库管理器，由你选择当前文件夹；不修改 Obsidian 配置、不重启、不启用同步。"
-              : isMac
-                ? "首次使用会先请求退出 Obsidian（用于注册此目录为仓库），请在弹出确认时允许；之后点击即可打开。"
-                : "首次请在本机 Obsidian 中将当前目录打开为仓库。之后可通过本按钮跳转；无需同步或 Ignis。"}
-          </p>
-          {data.desktop && obsidianSetup && (
-            <DesktopObsidianSetup path={data.absolutePath} reason={obsidianSetup} />
-          )}
-        </>
-      )}
-      {data?.aiSetup?.ready === false && (
-        <p className="mt-2 text-xs text-[#E5484D]" role="alert">
-          <>当前目录 AI 已暂停，手动功能仍可使用。{data.aiSetup.error}。修复后可重新保存。</>
-        </p>
-      )}
-      <form
-        className="mt-3 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <input
-          value={input}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={data?.absolutePath ?? "请输入本机 vault 的完整绝对路径"}
-          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-xs"
-        />
-        {isMac && <button
-          type="button"
-          onClick={() => void pick()}
-          disabled={picking}
-          className="shrink-0 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
-        >
-          {picking ? "选择中…" : "选择文件夹"}
-        </button>}
-        <button
-          type="submit"
-          disabled={saving || (input.trim() === current && data?.aiSetup?.ready !== false && !error)}
-          className="shrink-0 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
-        >
-          保存
-        </button>
-      </form>
-      {saving && <p role="status" className="mt-2 text-xs">停止任务 / 切换目录 / 初始化 / 恢复 AI / 完成：{{ stopping: "正在停止任务", switching: "正在切换目录", initializing: "正在初始化规则和索引", restoring: "正在恢复 AI", complete: "完成", error: "失败，可重试" }[data?.aiSetup?.phase ?? "stopping"] ?? "正在校验目录"}</p>}
-      {error !== null && (
-        <p className="mt-2 text-xs text-[#E5484D]" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    <>
+      <section className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+        <div>
+          <h2 className="font-bold">数据位置</h2>
+          <p className="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">笔记、任务和复盘等 Markdown 数据保存在本机文件夹，无需同步到云端。</p>
+        </div>
+        {loadError && <p role="alert" className="text-sm text-red-600">读取目录失败。<button type="button" className="ml-2 underline" onClick={()=>void mutate()}>重试</button></p>}
+        {!data && !loadError && <p role="status" className="text-sm">正在读取当前数据目录…</p>}
+        {data && (
+          <div className="rounded-lg bg-[var(--muted)] p-4 text-sm">
+            <label className="font-semibold" htmlFor="current-vault-path">当前笔记目录</label>
+            <input id="current-vault-path" readOnly value={data.absolutePath} onFocus={e=>e.currentTarget.select()}
+              className="mt-2 block w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2"/>
+            <p className="mt-2 text-[var(--muted-foreground)]">{data.source==="db"?"自定义目录":data.desktop?"默认本机目录":SOURCE_LABEL[data.source]} · {data.valid?"可以读写":"目录不可用"}</p>
+          </div>
+        )}
+        {data?.aiSetup?.ready === false && (
+          <p className="text-sm text-red-600" role="alert">当前目录 AI 已暂停，手动功能仍可使用。{data.aiSetup.error}。修复后可重新保存。</p>
+        )}
+        <details className="rounded-lg border border-[var(--border)] p-4">
+          <summary className="font-semibold">更改数据目录（高级）</summary>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--muted-foreground)]">选择一个已存在的文件夹。切换只改变文件位置的引用，不会搬移旧笔记。先备份目标目录，并确保没有其他 AI 任务正在写入。</p>
+          <div className="mt-3 rounded-lg bg-[var(--muted)] p-3 text-sm leading-relaxed">
+            <p className="font-semibold">切换前请确认</p>
+            <p className="mt-1">AGENTS.md 缺失时补齐，精确匹配的旧默认规则先备份再升级，自定义内容保持不变。CLAUDE.md、.workasis/data-guide.md 与 .workasis/ai-setup.json 缺失时初始化；精确旧版可备份升级，用户修改的辅助文件不覆盖。</p>
+          </div>
+          <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault();void save();}}>
+            <label htmlFor="new-vault-path" className="block font-semibold">要使用的新目录</label>
+            <input id="new-vault-path" value={input} onChange={e=>{setValue(e.target.value);setAcknowledged(false);}}
+              placeholder="留空恢复默认目录"
+              className="w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2"/>
+            <div className="flex flex-wrap gap-2">
+              {(isMac || data?.desktop)&&<button type="button" onClick={()=>void pick()} disabled={picking}
+                className="rounded-lg border border-[var(--border)] px-4 py-2 font-semibold disabled:opacity-40">{picking?"选择中…":"选择文件夹"}</button>}
+              <button type="button" onClick={()=>{setValue("");setAcknowledged(false);}}
+                className="rounded-lg border border-[var(--border)] px-4 py-2 font-semibold">恢复默认目录</button>
+            </div>
+            {data?.desktop&&<label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1 size-4" checked={acknowledged} onChange={e=>setAcknowledged(e.target.checked)}/>
+              <span>我已了解目录切换和托管文件更新的影响，并备份了必要资料。</span>
+            </label>}
+            <button type="submit" disabled={!data||saving||(data.desktop&&!acknowledged)||(input.trim()===current&&data.aiSetup?.ready!==false&&!error)}
+              className="rounded-lg bg-[var(--primary)] px-4 py-2 font-semibold text-white disabled:opacity-40">{saving?"正在切换…":"保存并切换目录"}</button>
+          </form>
+          {saving && <p role="status" className="mt-2 text-sm">{{ stopping:"正在停止任务", switching:"正在切换目录", initializing:"正在初始化规则和索引", restoring:"正在恢复 AI", complete:"完成", error:"失败，可重试" }[data?.aiSetup?.phase??"stopping"]??"正在校验目录"}</p>}
+        </details>
+        {error!==null&&<p className="text-sm text-red-600" role="alert">{error}</p>}
+      </section>
+      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+        <div><h2 className="font-bold">Obsidian（可选）</h2><p className="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">如果你已安装 Obsidian，可以用它编辑当前目录的 Markdown 笔记；没有安装也不影响 WorkAsis。</p></div>
+        <button type="button" onClick={()=>void openObsidian()} disabled={opening||data?.valid!==true}
+          className="rounded-lg border border-[var(--border)] px-4 py-2 font-semibold disabled:opacity-40">{opening?"打开中…":"在 Obsidian 中打开"}</button>
+        <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">{data?.desktop
+          ?"首次使用请在 Obsidian 仓库管理器选择当前笔记目录，再回到这里点击打开。不会自动启用同步或改写 Obsidian 配置。"
+          :isMac?"首次使用会先请求退出 Obsidian（用于注册此目录为仓库），请在弹出确认时允许；之后点击即可打开。"
+          :"首次请在本机 Obsidian 中将当前目录打开为仓库。之后可通过本按钮跳转。"}</p>
+        {data?.desktop&&obsidianSetup&&<DesktopObsidianSetup path={data.absolutePath} reason={obsidianSetup}/>}
+        {obsidianError!==null&&<p role="alert" className="text-sm text-red-600">{obsidianError}</p>}
+      </section>
+      {data?.desktop&&<section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+        <div><h2 className="font-bold">本机备份</h2><p className="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">备份不需要第三方服务。WorkAsis 不会自动上传或复制你的资料。</p></div>
+        <ol className="list-decimal space-y-2 pl-5 text-sm">
+          <li>记录上面显示的当前笔记目录。</li>
+          <li>打开本机数据文件夹，然后完全退出 WorkAsis。</li>
+          <li>将当前笔记目录和数据文件夹中的 data 目录复制到安全的独立位置。若笔记目录已在数据文件夹内，可整体备份。</li>
+        </ol>
+        <button type="button" onClick={()=>void openBackupFolder()} className="rounded-lg border border-[var(--border)] px-4 py-2 font-semibold">打开本机数据文件夹</button>
+        {backupStatus&&<p role="status" className="text-sm">{backupStatus}</p>}
+      </section>}
+    </>
   );
 }
 

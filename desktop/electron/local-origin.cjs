@@ -31,4 +31,15 @@ function isObsidianOpen(value) {
   }
   catch { return false; }
 }
-module.exports = { HOST, ORIGIN, MAX_BODY, MAX_IN_FLIGHT, localUrl, requestEnvelope, isObsidianOpen };
+// No arbitrary outbound navigation, redirects, URL prefixes, queries,
+// account/session tokens or renderer network access. Only this public
+// authorization instructions page is eligible for an OS browser handoff.
+const OFFICIAL_BROWSER_URLS = new Set(['https://weread.qq.com/r/weread-skills']);
+function officialBrowserUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash) return null;
+    return OFFICIAL_BROWSER_URLS.has(url.href) ? url.href : null;
+  } catch { return null; }
+}
+module.exports = { HOST, ORIGIN, MAX_BODY, MAX_IN_FLIGHT, localUrl, requestEnvelope, isObsidianOpen, officialBrowserUrl };

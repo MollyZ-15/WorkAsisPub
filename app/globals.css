@@ -7,7 +7,7 @@
 
 :root {
   --background: #FAFAFC; --foreground: #1E1B2E;
-  --card: #FFFFFF; --muted: #F5F3FA; --muted-foreground: #8E8B9E;
+  --card: #FFFFFF; --muted: #F5F3FA; --muted-foreground: #696679;
   --primary: #8C7CF0; --primary-strong: #6D5AE0;
   --violet-soft: #EDE9FE; --violet-faint: #F3F0FF;
   --progress-track: var(--violet-faint, #F3F0FF);
@@ -110,3 +110,43 @@ input[type="range"]:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
+
+
+/* Settings have a consistent, legible density independent of compact dashboard
+   typography. Native desktop zoom scales the complete viewport. */
+.settings-center {
+  --primary: #6553d3;
+  --primary-strong: #5140bc;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.dark .settings-center {
+  --primary: #6F5BCF;
+  --primary-strong: #C4B5FD;
+}
+.settings-center :is(.text-xs, .text-\[11px\], .text-\[13px\]) {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.settings-center :is(h2,h3) {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.settings-center :is(button,input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea) {
+  font-size: 14px;
+}
+.settings-center :is(button,input:not([type=checkbox]):not([type=radio]):not([type=range]),select) {
+  min-height: 38px;
+}
+.settings-center :is(button,a,input,select,textarea,summary):focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 3px;
+}
+.settings-center [role=tabpanel][hidden] {
+  display: none;
+}
+.settings-center :is(input,textarea)::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.8;
+}
+.settings-center summary { cursor:pointer; }

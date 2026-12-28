@@ -54,7 +54,8 @@ describe("设置页", () => {
     // 慢网络下集成请求超时不应带走关键入口(退出登录等)
     expect(html).toContain("个人资料");
     expect(html).toContain("退出登录");
-    expect(html).toContain("数据位置");
+    expect(html).toContain("本地数据");
+    expect(html).toContain("功能扩展");
     // 依赖集成清单的卡片仍在等
     expect(html).not.toContain("微信读书");
     expect(html).not.toContain("Fire 理财");

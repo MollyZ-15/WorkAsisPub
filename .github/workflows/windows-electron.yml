@@ -1,7 +1,7 @@
 name: Windows Electron desktop build
 on:
   push:
-    branches: [feature/electron-ipc, fix/desktop-obsidian-only, feature/desktop-sdk-ai]
+    branches: [feature/electron-ipc, fix/desktop-obsidian-only, feature/desktop-sdk-ai, fix/desktop-actions-ui, fix/desktop-product-ux]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,5 +36,6 @@ jobs:
           path: |
             dist-desktop/smoke-*.txt
             dist-desktop/electron.log
+            dist-desktop/settings-*.png
           if-no-files-found: ignore
           retention-days: 7

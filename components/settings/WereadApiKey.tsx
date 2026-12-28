@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ApiKeyStatus, DiagnosticResult } from "@/lib/weread/diagnostics";
 
 const ENDPOINT = "/api/settings/integrations/weread/api-key";
+const AUTHORIZATION_URL = "https://weread.qq.com/r/weread-skills";
 const LABELS = {
   ok: "成功", auth: "认证被拒绝（未确认过期）", permission: "访问被拒绝（权限原因未确认）",
   service: "服务错误（非已确认认证失败）", network: "网络失败", timeout: "请求超时",
@@ -21,6 +22,7 @@ export default function WereadApiKey({ onBusyChange, onChange }: {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     void fetch(ENDPOINT, { cache: "no-store", signal: controller.signal }).then(async (res) => {
@@ -44,7 +46,7 @@ export default function WereadApiKey({ onBusyChange, onChange }: {
       setConnection(data.connection); setAttempt(data.attempt);
       setKey("");
       if (data.saved) setEditing(false);
-      setNotice(data.saved ? "Key 已保存在服务器，可直接复测。" : "本次 Key 未通过验证，未保存；原有 Key（如有）保持不变。");
+      setNotice(data.saved ? "Key 已保存（不回显），可直接复测。" : "本次 Key 未通过验证，未保存；原有 Key（如有）保持不变。");
       try { await onChange?.(); }
       catch { setNotice("检测已完成，但设置页状态刷新失败，请刷新页面确认。"); }
     } catch { setNotice("请求未完成，保存状态未知；请刷新查看后重试。网络错误不代表 Key 失效。"); }
@@ -58,11 +60,17 @@ export default function WereadApiKey({ onBusyChange, onChange }: {
       <details className="space-y-2 break-words">
       <summary className="cursor-pointer py-2 text-[var(--primary)]">如何获取 API Key？</summary>
       <ol className="list-decimal space-y-1 pl-5 text-[var(--muted-foreground)]">
-        <li><a className="text-[var(--primary)] underline" href="https://weread.qq.com/r/weread-skills" target="_blank" rel="noopener noreferrer">打开微信读书官方授权页面</a>，登录你的微信读书账号。</li>
+        <li>
+          <a data-weread-auth-link className="text-[var(--primary)] underline" href={AUTHORIZATION_URL} target="_blank" rel="noopener noreferrer"
+            onClick={() => setAuthNotice("已请求系统浏览器打开微信读书官方页面。如未打开，可复制下方链接手动访问。")}>打开微信读书官方授权页面</a>，登录你的微信读书账号。
+          <p className="mt-1">也可复制下面的官方链接，在系统浏览器打开：</p>
+          <input aria-label="微信读书官方授权链接" data-weread-auth-url value={AUTHORIZATION_URL} readOnly onFocus={event=>event.target.select()} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-2 py-2" />
+          {authNotice && <p role="status" data-weread-auth-feedback className="mt-1">{authNotice}</p>}
+        </li>
         <li>在官方页面按提示授权并获取 API Key，复制完整 Key。</li>
         <li>回到这里粘贴，点击「验证并保存」。无需配置环境变量。</li>
       </ol>
-      <p className="text-[var(--muted-foreground)]">验证仅读取书架和抽样笔记，不导入书籍、不写作品文件。保存后同步优先使用官方 Key，失败不会自动切换 Cookie；Cookie 凭据保留。请到图书馆点击「从微信读书导入」，选择并确认后才开启书架自动导入与每 30 分钟同步。</p>
+      <p className="text-[var(--muted-foreground)]">验证仅读取书架和抽样笔记，不导入书籍、不写作品文件。保存后可在图书馆主动选择「从微信读书导入」；不会因为点击授权页或保存 Key 而自动导入任何资料。</p>
       </details>
       {(!connection?.configured || editing) && <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void run(false); }}>
         <label className="min-w-0 basis-full sm:flex-1">

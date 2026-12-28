@@ -15,14 +15,14 @@ type Diagnostic = Awaited<ReturnType<BbdcService["diagnose"]>>;
 const button = "min-h-10 rounded-lg border border-[var(--border)] px-3 py-2 text-xs disabled:opacity-40";
 const field = "w-full min-w-0 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2";
 
-export default function BbdcCard({ card, refresh }: { card: IntegrationCard; refresh: () => Promise<unknown> }) {
+export default function BbdcCard({ card, refresh, desktop=false }: { card: IntegrationCard; refresh: () => Promise<unknown>; desktop?:boolean }) {
   const [open, setOpen] = useState(false);
   return <CardShell card={card} action={<button className={button} aria-haspopup="dialog" onClick={() => setOpen(true)}>{card.configured ? "管理" : "连接"}</button>}>
-    {open && <BbdcDialog close={() => setOpen(false)} refresh={refresh} />}
+    {open && <BbdcDialog close={() => setOpen(false)} refresh={refresh} desktop={desktop}/>}
   </CardShell>;
 }
 
-export function BbdcDialog({ close, refresh }: { close: () => void; refresh: () => Promise<unknown> }) {
+export function BbdcDialog({ close, refresh, desktop=false }: { close: () => void; refresh: () => Promise<unknown>; desktop?:boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -96,7 +96,7 @@ export function BbdcDialog({ close, refresh }: { close: () => void; refresh: () 
   return <dialog ref={dialog} aria-labelledby="bbdc-title" onCancel={event => { event.preventDefault(); if (!writing.current) close(); }} className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%_-_1rem)] max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/30">
     <div className="sticky top-0 flex items-center justify-between border-b border-[var(--border)] bg-[var(--background)] px-5 py-3"><h2 id="bbdc-title" className="font-bold">不背单词配置</h2><button autoFocus className={button} disabled={busy} onClick={close}>关闭</button></div>
     <div className="space-y-4 p-5 text-xs">
-      <p>填写 App「头像 → 设置 → 底部 ID」中的本人用户 ID，无需 Cookie 或自定义网关。仅向 learnywhere.cn 官方域名读取数据。</p>
+      <div className="rounded-lg bg-[var(--muted)] p-3"><h3 className="font-semibold">三步完成配置</h3><ol className="mt-2 list-decimal space-y-1 pl-5"><li>选择学习习惯和数量目标，保存绑定。</li><li>填写 App「头像 → 设置 → 底部 ID」里的本人 ID，再检测连接。</li><li>核对本人记录，确认并导入；之后可手动同步。</li></ol><p className="mt-2">无需 Cookie 或自定义网关，仅从 learnywhere.cn 读取。</p></div>
       <p>连接信息：{status?.configured ? "已保存（不回显）" : "未保存"}</p>
       <p>检测会校验协议并排除匿名同值记录，但不证明账号所有权。请与本人 App 核对后确认。这不是官方承诺稳定的开放 API，通常仅返回最近 7 天。</p>
       <fieldset disabled={busy || !status} className="space-y-3">
@@ -128,7 +128,7 @@ export function BbdcDialog({ close, refresh }: { close: () => void; refresh: () 
         </section>}
         <button className={button} disabled={!status?.configured || status.requiresConfirmation || status.paused} onClick={() => void run("sync")}>手动同步（遵守退避）</button>
       </fieldset>
-      <div aria-live="polite" className="space-y-2"><p>{busy ? "正在处理，请勿关闭…" : notice}</p><p>{status?.message}</p><p>后台每 30 分钟同步；下一次允许同步：{status?.nextAttemptAt ? new Date(status.nextAttemptAt).toLocaleString("zh-CN") : "确认导入后开启"}</p></div>
+      <div aria-live="polite" className="space-y-2"><p>{busy ? "正在处理，请勿关闭…" : notice}</p><p>{status?.message}</p><p>{desktop?"本地版仅手动同步；下次允许同步：":"后台每 30 分钟同步；下一次允许同步："}{status?.nextAttemptAt ? new Date(status.nextAttemptAt).toLocaleString("zh-CN") : "确认导入后可同步"}</p></div>
       <QuantitySyncSettings source="bbdc" />
     </div>
   </dialog>;
