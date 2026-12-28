@@ -36,10 +36,13 @@ async function settingsSmoke({win,dataRoot,waitFor}){
     const good=await js('document.documentElement.scrollWidth <= innerWidth + 2');
     assert.ok(good,'Horizontal overflow on '+label);
   };
+  // In the isolated CI desktop, show the test window to let Chromium repaint.
+  // Capturing hidden windows can return a stale compositor frame.
+  win.showInactive();
   const capture=async name=>{
     // Synthetic Windows CI only; capture pre-credential settings UI.
     // Wait for the selected panel to paint and CSS transitions to finish.
-    await new Promise(r=>setTimeout(r,450));
+    await new Promise(r=>setTimeout(r,700));
     const image=await win.webContents.capturePage();
     assert.ok(!image.isEmpty(),'Empty screenshot: '+name);
     fs.writeFileSync(path.join(dataRoot,'settings-'+name+'.png'),image.toPNG());

@@ -144,10 +144,10 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     assert.equal(fs.readFileSync(registry,'utf8'), wrong);
     assert.deepEqual(await api('/api/vault-name'),{name:'工作 笔记',obsidianVaultId:null});
     await win.loadURL(ORIGIN + '/work/settings');
-    await waitFor(win, 'Boolean(document.querySelector("[data-settings-tab=data]"))', 'Data settings tab absent');
-    await win.webContents.executeJavaScript('document.querySelector("[data-settings-tab=data]").click()');
-    const button = '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="在 Obsidian 中打开")';
-    await waitFor(win, `Boolean(${button})`, 'Obsidian settings button absent');
+    await settingsTab('data');
+    await waitFor(win,`document.querySelector("#current-vault-path")?.value===${JSON.stringify(customVault)}`,'Current selected vault not rendered');
+    const button = '[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="在 Obsidian 中打开"&&!b.disabled&&b.offsetParent!==null)';
+    await waitFor(win, `Boolean(${button})`, 'Obsidian settings button unavailable after vault loaded');
     await win.webContents.executeJavaScript(`${button}.click()`);
     await waitFor(win, `Boolean(document.querySelector('[aria-label="当前 Obsidian 仓库完整路径"]'))`, 'First-run Obsidian instructions not displayed');
     assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[aria-label="当前 Obsidian 仓库完整路径"]').value`),customVault);
