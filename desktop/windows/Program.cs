@@ -201,7 +201,7 @@ sealed class LocalServer : IDisposable
             job = null;
             if (child is not null)
             {
-                try { if (!child.HasExited) { child.Kill(true); child.WaitForExit(5000); } } catch (InvalidOperationException) { }
+                try { if (!child.WaitForExit(5000)) { child.Kill(true); child.WaitForExit(5000); } } catch (InvalidOperationException) { }
                 child.Dispose();
                 child = null;
             }

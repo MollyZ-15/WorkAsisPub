@@ -4,7 +4,9 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 Set-Location $repo
 # Build ONLY on Windows x64. Native SQLite/sharp binaries must match the bundled Node ABI.
 if (-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'X64') { throw 'Windows x64 host required' }
-$node = (Get-Command node -CommandType Application).Source
+$node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+$npm = Join-Path (Split-Path $node -Parent) "npm.cmd"
+if (-not (Test-Path $npm)) { throw "npm.cmd missing next to selected Node 24" }
 $nodeVersion = & $node -p 'process.version'
 if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v24\.') { throw 'Installed build-time Node 24 required' }
 
@@ -19,9 +21,9 @@ $env:WORKASIS_PORTABLE_BUILD = '1'
 $env:NEXT_TELEMETRY_DISABLED = '1'
 # A fresh checkout only; no real data or user config in the build.
 foreach ($item in @('vault','data','.env','.env.local','.env.production.local')) { if (Test-Path $item) { throw "Refuse packaging checkout containing $item" } }
-& npm.cmd ci --no-audit --no-fund
+& $npm ci --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-& npm.cmd run build
+& $npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed' }
 # Standalone output contains the traced, production runtime; add assets Next does not copy by default.
 Copy-Item -Path '.next/standalone/*' -Destination $app -Recurse -Force
