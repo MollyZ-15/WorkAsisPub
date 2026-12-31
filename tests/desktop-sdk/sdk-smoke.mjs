@@ -26,12 +26,20 @@ console.log('PASS unexpected tool, out-of-period scope and partial/token-limited
 const emptyHistory={domain:'work',from:'2026-12-01',to:'2026-12-31',notes:[]};
 const make=opts=>new DesktopSdkClient({key:'sk-fixture-not-real',model:'deepseek-flash',history:emptyHistory,testPreload:path.resolve('tests/desktop-sdk/provider.cjs'),...opts});
 assert.throws(()=>make({key:'non-fixture-key'}),/只允许合成凭据/);
-const live=make({testTiming:{idleMs:120,maxIdleMs:500,hardMs:6000}});
+// Subprocess startup, MCP initialization and event dispatch are real I/O, not
+// virtual-clock operations. Use multi-second test windows on every OS; retain
+// a provider gap strictly between the first warning and the terminal bound.
+const live=make({testTiming:{idleMs:5_000,maxIdleMs:20_000,hardMs:45_000}});
+function trace(label,p){
+  // Only timing metadata; no prompt, model or reasoning payload.
+  if(['turn-start','attempt-start','text-delta','running-status','turn-end'].includes(p.event))
+    console.log(label,p.event,p.phase,p.elapsedMs+'ms');
+}
 try {
   const chunks=[],progress=[];
   let done=false, resolveFirst;
   const first=new Promise(r=>{resolveFirst=r});
-  const turn=live.turn('REASONING_STREAM_FIXTURE',undefined,{onText(text){chunks.push(text);resolveFirst();},onProgress:p=>progress.push(p)})
+  const turn=live.turn('REASONING_STREAM_FIXTURE',undefined,{onText(text){chunks.push(text);resolveFirst();},onProgress:p=>{progress.push(p);trace('live',p);}})
     .finally(()=>{done=true;});
   await Promise.race([first,turn]);
   assert.equal(done,false);assert.deepEqual(chunks,['首段🙂']);
@@ -39,7 +47,7 @@ try {
   assert.deepEqual(chunks,['首段🙂','第二段']);
   assert.ok(progress.some(p=>p.event==='text-delta'&&p.observedTextChars>0));
   assert.equal(progress.at(-1).event,'turn-end');
-  assert.ok(progress.some(p=>p.phase==='waiting'),'actual 300ms provider gap exceeds scaled 120ms threshold');
+  assert.ok(progress.some(p=>p.phase==='waiting'),'actual 8s provider gap exceeds scaled 5s warning but remains within the 20s bound');
   assert.ok(progress.some(p=>p.observedReasoningEvents>0),'real provider thinking event mapped to count');
   assert.ok(progress.every(p=>!JSON.stringify(p).includes('首段')&&!JSON.stringify(p).includes('PRIVATE_REASONING_DECOY')));
 } finally { await live.close(); }
@@ -55,12 +63,16 @@ console.log('PASS direct writing actual provider tool roster is empty; retained 
 
 // Scale the time constants only in the hermetic fixture: a running turn is
 // allowed past its ordinary idle boundary, then stops at bounded silence.
-const stall=make({testTiming:{idleMs:120,maxIdleMs:210,hardMs:6000}});
+const stall=make({testTiming:{idleMs:5_000,maxIdleMs:10_000,hardMs:45_000}});
 try {
   const seen=[];
-  await assert.rejects(stall.turn('STALL_STREAM_FIXTURE',undefined,{onProgress:p=>seen.push(p)}),/长时间没有新输出/);
+  await assert.rejects(stall.turn('STALL_STREAM_FIXTURE',undefined,{onProgress:p=>{seen.push(p);trace('stall',p);}}),/长时间没有新输出/);
   assert.ok(seen.some(p=>p.phase==='waiting'));
   assert.ok(seen.some(p=>p.event==='text-delta'));
+  // Confirm warning follows actual body output and no second body arrives.
+  const textEvents=seen.filter(p=>p.event==='text-delta');
+  assert.equal(textEvents.length,1);
+  assert.ok(seen.some(p=>p.phase==='waiting'&&p.elapsedMs>=textEvents[0].elapsedMs+4_500));
 }finally{await stall.close();}
 console.log('PASS bounded idle policy and visible waiting; no automatic retry after partial output');
 

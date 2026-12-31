@@ -86,7 +86,7 @@ global.fetch=async (resource,opts)=>{
     const start=['content_block_start',{type:'content_block_start',index,content_block:{type:'text',text:''}}];
     const delta=text=>['content_block_delta',{type:'content_block_delta',index,delta:{type:'text_delta',text}}];
     const finish=[['content_block_stop',{type:'content_block_stop',index}],['message_delta',{type:'message_delta',delta:{stop_reason:'end_turn',stop_sequence:null},usage}],['message_stop',{type:'message_stop'}]];
-    return delayedFrames([...common,...prefix,start,delta('首段🙂')],[delta('第二段'),...finish],all.includes('LONG_STREAM_FIXTURE')?132_000:all.includes('STALL_STREAM_FIXTURE')?1000:300);
+    return delayedFrames([...common,...prefix,start,delta('首段🙂')],[delta('第二段'),...finish],all.includes('LONG_STREAM_FIXTURE')?132_000:all.includes('STALL_STREAM_FIXTURE')?30_000:all.includes('REASONING_STREAM_FIXTURE')?8_000:300);
   }
   if(all.includes('WRITE_NO_TOOLS_FIXTURE')&&all.includes('INJECT_TOOL_FIXTURE')){
     return frames([...common,
