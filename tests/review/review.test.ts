@@ -920,10 +920,12 @@ it("shows 2026-11-W2 model text while the model is still generating and saves on
   const id = "2026-11-W2";
   await writeTemplate(store(), "week", "# {{id}}\n## 高光\n{{ai:总结}}");
   const release = Promise.withResolvers<void>();
+  const modelWaiting = Promise.withResolvers<void>();
   const chat = vi.spyOn(getGateway(), "chat").mockImplementation(async function* () {
     yield "## 高";
     yield "光\n\n";
     yield "完成了初版。";
+    modelWaiting.resolve();
     await release.promise;
     yield "也整理了反馈。";
   });
@@ -943,7 +945,15 @@ it("shows 2026-11-W2 model text while the model is still generating and saves on
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const first = await Promise.race([preview, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 350); })]);
+      // Wait for both signals: the model reached its hold point and the HTTP
+      // reader saw ordinary text. Setup performs real filesystem/SQLite I/O;
+      // a sub-second wall-clock race measures the runner, not streaming.
+      // Keep a finite deadlock guard, and never release the model before the
+      // assertions. A buffered response cannot pass regardless of host speed.
+      const first = await Promise.race([
+        Promise.all([preview, modelWaiting.promise]).then(([wire]) => wire),
+        new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 10_000); }),
+      ]);
       expect(first ?? "", "the first model delta must reach HTTP before the model is released").toContain("完成了初版。");
       expect(first).not.toContain('event: preview\ndata: "##');
       expect(getDraft(appDb(), id)).toBeNull();
@@ -955,7 +965,7 @@ it("shows 2026-11-W2 model text while the model is still generating and saves on
     }
     expect(getDraft(appDb(), id)?.content).toBe("# 2026-11-W2\n## 高光\n完成了初版。也整理了反馈。\n");
   } finally { release.resolve(); chat.mockRestore(); }
-});
+}, 20_000);
 
 it("keeps valid sections when a rewrite still contains an unresolved diary date", async () => {
   const id = "2026-11-W2";
