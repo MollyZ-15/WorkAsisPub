@@ -174,10 +174,10 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
     await win.loadURL(ORIGIN + '/work');
   }
   // Use only the test provider copied into the extracted temporary directory.
-  const textApi=async (url,method='GET',data)=>{
-    const code=`(async()=>{const r=await fetch(${JSON.stringify(url)},${JSON.stringify({method,headers:{'content-type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})})});return {status:r.status,body:await r.text()}})()`;
+  const textApi=async (url,method='GET',data,stream=false)=>{
+    const code=`(async()=>{const r=await fetch(${JSON.stringify(url)},${JSON.stringify({method,headers:{'content-type':'application/json',...(stream?{accept:'text/event-stream','x-workasis-stream':'1'}:{})},...(data===undefined?{}:{body:JSON.stringify(data)})})});return {status:r.status,body:await r.text(),contentType:r.headers.get('content-type')}})()`;
     const r=await win.webContents.executeJavaScript(code);
-    assert.equal(r.status,200,JSON.stringify(r));return r.body;
+    assert.equal(r.status,200,JSON.stringify(r));if(stream)assert.match(r.contentType,/text\/event-stream/);return r.body;
   };
   assert.equal(await textApi('/api/encouragement'),'');
   // All setup operations are clicked in the real Chromium interface.
@@ -212,7 +212,9 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   await api('/api/notes','POST',{date:'2026-12-10',text:'fixture-work-history'});
   await api('/api/notes','POST',{date:'2026-11-10',text:'OUTSIDE_PERIOD_DECOY'});
   await api('/api/review/template','PUT',{kind:'month',domain:'life',content:'# 月复盘\n{{ai:READ_FIXTURE_HISTORY}}\n{{ai:FOLLOWUP_FIXTURE}}'});
-  const generated=await textApi('/api/review/generate','POST',{id:'2026-12',domain:'life'});
+  const generated=await textApi('/api/review/generate','POST',{id:'2026-12',domain:'life'},true);
+  assert.ok(generated.includes('"type":"terminal","status":"success"'),'Packaged renderer did not receive verified review SSE terminal');
+  console.log('PASS: actual packaged renderer received review SSE terminal');
   assert.ok(generated.includes('verified history')&&generated.includes('follow-up retained history'),generated);
   assert.ok(!generated.includes('OUTSIDE_PERIOD_DECOY'));
   const savedDraft=(await api('/api/review?id=2026-12&domain=life')).draft;

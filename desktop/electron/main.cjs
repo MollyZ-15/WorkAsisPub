@@ -67,7 +67,16 @@ async function run() {
   ses.protocol.handle('https', async request => {
     if (!localUrl(request.url) || (request.initiatorOrigin && request.initiatorOrigin !== ORIGIN) ||
         request.headers.get('sec-fetch-site') === 'cross-site') return block();
-    try { return await backend.request(request); }
+    try {
+      const response = await backend.request(request);
+      // Only the isolated synthetic self-test emits transport metadata; never
+      // log a prompt, credential, URL query, body or a real user's activity.
+      if (selfTest && request.method === 'POST' && new URL(request.url).pathname === '/api/work/performance') {
+        const classify = value => !value ? 'missing' : value === ORIGIN ? 'local' : 'other';
+        log(JSON.stringify({test: 'writing-ipc', origin: classify(request.headers.get('origin')), initiator: classify(request.initiatorOrigin), fetchSite:request.headers.get('sec-fetch-site'), status:response.status, contentType:response.headers.get('content-type')}));
+      }
+      return response;
+    }
     catch (err) { log(err); return new Response('本地请求失败，请查看 launcher.log', { status: 502 }); }
   });
   ses.protocol.handle('http', block);

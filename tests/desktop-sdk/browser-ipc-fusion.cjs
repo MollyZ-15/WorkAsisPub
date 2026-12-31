@@ -44,6 +44,13 @@ const server=http.createServer(async(req,res)=>{
    const r=await bridge.request(new Request(ORIGIN+url,{method,headers:{origin:ORIGIN,'content-type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{})}));
    assert.equal(r.status,expected,url);return r.json();
   };
+  // Mirror the packaged UI state, including a non-default data directory,
+  // prior review and switching away/back. A fresh-only acceptance can miss
+  // stale scope/session bugs in the real desktop upgrade path.
+  const customVault=path.join(root,'工作 笔记');
+  fs.mkdirSync(customVault);
+  fs.writeFileSync(path.join(customVault,'AGENTS.md'),'# 用户自定义规则\n不要覆盖此文件。\n');
+  await apiDirect('/api/settings/vault','PUT',{path:customVault,obsidianLocalPath:customVault});
   await apiDirect('/api/settings/ai','POST',{sdkAction:'configure',key:'sk-fixture-not-real',model:'deepseek-flash',remember:false});
   await apiDirect('/api/ai/health','POST');await apiDirect('/api/settings/ai','POST',{enabled:true});
   const page=await browser.newPage({viewport:{width:1280,height:900}});
@@ -58,6 +65,14 @@ const server=http.createServer(async(req,res)=>{
    },{url,method,data});assert.equal(r.status,expected,url);return r.body;
   };
   await win.loadURL(ORIGIN+'/work');
+  await api('/api/notes','POST',{date:'2026-12-10',text:'fixture-work-history'});
+  await api('/api/notes','POST',{date:'2026-11-10',text:'OUTSIDE_PERIOD_DECOY'});
+  await api('/api/review/template','PUT',{kind:'month',domain:'life',content:'# 月复盘\n{{ai:READ_FIXTURE_HISTORY}}\n{{ai:FOLLOWUP_FIXTURE}}'});
+  const review=await page.evaluate(async()=>{const r=await fetch('/api/review/generate',{method:'POST',headers:{'content-type':'application/json',accept:'text/event-stream','x-workasis-stream':'1'},body:JSON.stringify({id:'2026-12',domain:'life'})});return {status:r.status,body:await r.text()}});
+  assert.equal(review.status,200);assert.ok(review.body.includes('"type":"terminal","status":"success"'));assert.match(review.body,/verified history/);assert.match(review.body,/follow-up retained history/);
+  const secondVault=path.join(root,'隔离数据目录');fs.mkdirSync(secondVault);
+  await api('/api/settings/vault','PUT',{path:secondVault});
+  await api('/api/settings/vault','PUT',{path:customVault});
   await fusionSmoke({win,waitFor,api});
   assert.equal((await apiDirect('/api/settings/ai')).enabled,true);
   console.log('PASS actual Chromium click -> production IPC bridge -> real pinned DSH SDK synthetic provider -> ordinary preview -> archive.');
