@@ -68,7 +68,7 @@ async function run() {
     if (!localUrl(request.url) || (request.initiatorOrigin && request.initiatorOrigin !== ORIGIN) ||
         request.headers.get('sec-fetch-site') === 'cross-site') return block();
     try {
-      const response = await backend.request(request);
+      const response = await backend.request(request, { initiatorOrigin: request.initiatorOrigin });
       // Only the isolated synthetic self-test emits transport metadata; never
       // log a prompt, credential, URL query, body or a real user's activity.
       if (selfTest && request.method === 'POST' && new URL(request.url).pathname === '/api/work/performance') {

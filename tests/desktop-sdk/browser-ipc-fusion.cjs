@@ -20,10 +20,14 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers.host!==new URL(localOrigin).host || (req.headers.origin&&req.headers.origin!==localOrigin)){res.writeHead(403).end();return;}
   const chunks=[];for await(const chunk of req)chunks.push(chunk);
   const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(v!==undefined&&!['host','connection','transfer-encoding','content-length'].includes(k))headers.set(k,Array.isArray(v)?v.join(','):v);
-  if(headers.has('origin'))headers.set('origin',ORIGIN);
+  // Replicate observed native Electron behavior. Chromium's actual loopback
+  // Origin was already validated above. Pass this separately as the trusted
+  // initiator; deliberately omit HTTP Origin on same-origin mutations.
+  const initiatorOrigin=headers.get('origin')===localOrigin?ORIGIN:undefined;
+  if(initiatorOrigin===ORIGIN)headers.delete('origin');
   if(headers.get('referer')?.startsWith(localOrigin))headers.set('referer',ORIGIN+headers.get('referer').slice(localOrigin.length));
   const request=new Request(ORIGIN+req.url,{method:req.method,headers,...(chunks.length&&!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(chunks)}:{})});
-  const response=await bridge.request(request);
+  const response=await bridge.request(request,{initiatorOrigin});
   const rh=Object.fromEntries(response.headers);
   if(typeof rh.location==='string'&&rh.location.startsWith(ORIGIN))rh.location=localOrigin+rh.location.slice(ORIGIN.length);
   delete rh['content-length'];delete rh['content-encoding'];

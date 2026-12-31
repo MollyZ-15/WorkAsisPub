@@ -91,7 +91,7 @@ function startBridge({ nodePath, workerPath, appDir, env, credentialStorage, log
     }, { highWaterMark: 0 });
     job.resolve(new Response(stream, { status: msg.status, headers }));
   });
-  async function request(req) {
+  async function request(req, nativeContext) {
     await ready;
     if (closed || active.size >= MAX_IN_FLIGHT) throw new Error('Local backend unavailable or busy');
     const length = Number(req.headers.get('content-length') || 0);
@@ -113,7 +113,7 @@ function startBridge({ nodePath, workerPath, appDir, env, credentialStorage, log
         body = Buffer.concat(chunks, bytes);
       } finally { reader.releaseLock(); }
     }
-    const envelope = requestEnvelope(req, body);
+    const envelope = requestEnvelope(req, body, nativeContext);
     envelope.body = encodeBytes(envelope.body);
     if (req.signal.aborted) throw new Error('Request cancelled');
     if (active.size >= MAX_IN_FLIGHT) throw new Error('Local backend busy');

@@ -28,12 +28,12 @@ const fixtures = {
 for(const [rel,body] of Object.entries(fixtures)){const f=path.join(vault,rel);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,body);}
 const bridge=startBridge({nodePath:process.execPath,workerPath:path.join(appDir,'desktop/electron/worker.cjs'),appDir,env,log:()=>{}});
 const endpoint='/api/work/performance',period={from:'2026-01-01',to:'2026-12-31'};
-const makeReq=(url,method='GET',body,accept='application/json')=>new Request(ORIGIN+url,{method,headers:{origin:ORIGIN,'content-type':'application/json',accept},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+const makeReq=(url,method='GET',body,accept='application/json',hasOrigin=true)=>new Request(ORIGIN+url,{method,headers:{...(hasOrigin?{origin:ORIGIN}:{}),'content-type':'application/json',accept},...(body!==undefined?{body:JSON.stringify(body)}:{})});
 async function json(url,method='GET',body,expected=200){
- const r=await bridge.request(makeReq(url,method,body));assert.equal(r.status,expected,method+' '+url+' status');return r.json();
+ const r=await bridge.request(makeReq(url,method,body,'application/json',false),{initiatorOrigin:ORIGIN});assert.equal(r.status,expected,method+' '+url+' status');return r.json();
 }
 async function collect(mode){
- const begin=Date.now(),response=await bridge.request(makeReq(endpoint,'POST',{action:'auto',mode,period,goals:[],limit:mode==='performance'?1500:300,requirements:'',styleRefs:[],history:true},'text/event-stream'));
+ const begin=Date.now(),response=await bridge.request(makeReq(endpoint,'POST',{action:'auto',mode,period,goals:[],limit:mode==='performance'?1500:300,requirements:'',styleRefs:[],history:true},'text/event-stream',false),{initiatorOrigin:ORIGIN});
  assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/event-stream/);
  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',terminal=null,first=null,count=0,progress=0,lastText='';
  for(;;){
@@ -65,6 +65,13 @@ async function collect(mode){
 (async()=>{
  try{
   await bridge.ready;
+  // Replay the native Windows receipt: HTTP Origin missing, Chromium initiator local.
+  // Missing/forged/untrusted metadata must still fail before AI or writes.
+  const writeProbe=()=>makeReq(endpoint,'POST',{action:'auto',mode:'performance',period,goals:[],limit:1500,requirements:'',styleRefs:[],history:true},'text/event-stream',false);
+  const denied=await bridge.request(writeProbe());assert.equal(denied.status,403);
+  await assert.rejects(bridge.request(writeProbe(),{initiatorOrigin:'https://evil.test'}),/Cross-origin/);
+  const forged=makeReq(endpoint,'POST',{action:'auto',mode:'performance',period,goals:[],limit:1500,requirements:'',styleRefs:[],history:true},'text/event-stream',false);
+  forged.headers.set('x-initiator-origin',ORIGIN);assert.equal((await bridge.request(forged)).status,403);
   const before=await json('/api/settings/ai');assert.equal(before.enabled,false);
   // Unchanged legacy user prompt, same local directory. Verify before generation.
   const prompt=await json(endpoint+'?prompt=performance');assert.match(prompt.content,/CUSTOM_LEGACY_PROMPT_KEEP/);

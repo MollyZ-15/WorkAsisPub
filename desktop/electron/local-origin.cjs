@@ -8,7 +8,7 @@ function localUrl(value) {
   try { url = new URL(value); } catch { return null; }
   return url.origin === ORIGIN && !url.username && !url.password ? url : null;
 }
-function requestEnvelope(request, body) {
+function requestEnvelope(request, body, { initiatorOrigin } = {}) {
   const url = localUrl(request.url);
   if (!url) throw new Error('Not a WorkAsis origin');
   if (body && body.length > MAX_BODY) throw new Error('Request is too large');
@@ -16,7 +16,16 @@ function requestEnvelope(request, body) {
   for (const k of Object.keys(headers)) {
     if (/^(host|connection|proxy-|transfer-encoding|upgrade|content-length|x-forwarded-|accept-encoding)/i.test(k)) delete headers[k];
   }
-  if (headers.origin && headers.origin !== ORIGIN) throw new Error('Cross-origin request');
+  // Electron's native protocol handler may omit the HTTP Origin even for a
+  // same-origin renderer POST. Carry only Chromium's trusted initiator metadata
+  // from the main process; never infer trust from URL, Referer or custom headers.
+  if ((initiatorOrigin && initiatorOrigin !== ORIGIN) ||
+      headers['sec-fetch-site'] === 'cross-site' ||
+      (Object.hasOwn(headers, 'origin') && headers.origin !== ORIGIN))
+    throw new Error('Cross-origin request');
+  if (!Object.hasOwn(headers, 'origin') && initiatorOrigin === ORIGIN &&
+      ['POST','PUT','PATCH','DELETE'].includes(request.method))
+    headers.origin = ORIGIN;
   Object.assign(headers, { host: HOST, 'x-forwarded-host': HOST, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443', 'accept-encoding': 'identity' });
   if (body && body.length) headers['content-length'] = String(body.length);
   return { method: request.method, path: url.pathname + url.search, headers, body };

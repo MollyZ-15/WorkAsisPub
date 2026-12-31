@@ -42,6 +42,23 @@ test('origin and normalized headers are strict and never forward to a proxy or a
   assert.equal(isObsidianOpen('obsidian://new?file=Notes'),false);
 });
 
+test('normalize missing Origin only for the exact trusted Electron initiator on unsafe methods',()=>{
+  const req=(method='POST',headers={})=>new Request(ORIGIN+'/api/work/performance',{method,headers});
+  for(const method of ['POST','PUT','PATCH','DELETE']) {
+    // No trusted metadata: the backend must still see no Origin and enforce its normal CSRF rule.
+    assert.equal(requestEnvelope(req(method)).headers.origin,undefined);
+    assert.equal(requestEnvelope(req(method,{'x-initiator-origin':ORIGIN,referer:ORIGIN})).headers.origin,undefined);
+    assert.equal(requestEnvelope(req(method),undefined,{initiatorOrigin:ORIGIN}).headers.origin,ORIGIN);
+  }
+  assert.equal(requestEnvelope(req('GET'),undefined,{initiatorOrigin:ORIGIN}).headers.origin,undefined);
+  assert.equal(requestEnvelope(req('POST',{origin:ORIGIN}),undefined,{initiatorOrigin:ORIGIN}).headers.origin,ORIGIN);
+  for(const bad of ['https://evil.test','null','https://workasis.invalid.evil.test','https://workasis.invalid:444'])
+    assert.throws(()=>requestEnvelope(req(),undefined,{initiatorOrigin:bad}),/Cross-origin/);
+  for(const origin of ['https://evil.test','null',''])
+    assert.throws(()=>requestEnvelope(req('POST',{origin}),undefined,{initiatorOrigin:ORIGIN}),/Cross-origin/);
+  assert.throws(()=>requestEnvelope(req('POST',{'sec-fetch-site':'cross-site'}),undefined,{initiatorOrigin:ORIGIN}),/Cross-origin/);
+  assert.throws(()=>requestEnvelope(new Request('https://evil.test',{method:'POST'}),undefined,{initiatorOrigin:ORIGIN}),/Not a WorkAsis origin/);
+});
 const {encodeBytes,decodeBytes}=require('./wire.cjs');
 test('IPC messages roundtrip in portable JSON without V8 structured-clone coupling',()=>{
   const bytes=Buffer.from(Array.from({length:256},(_,i)=>i));
