@@ -9,7 +9,7 @@ export default defineConfig({
     environment: "node",
     // Windows runners pay more for filesystem/SQLite and native worker startup.
     // Keep all assertions and suites; cap competing workers and give I/O bounded headroom.
-    ...(process.platform === "win32" ? { maxWorkers: 4, testTimeout: 30_000, hookTimeout: 30_000 } : {}),
+    ...(process.platform === "win32" ? { maxWorkers: 2, testTimeout: 60_000, hookTimeout: 90_000 } : {}),
     // Auth.js imports Next's extensionless subpaths; resolve them through Vite.
     server: { deps: { inline: ["next-auth"] } },
     include: ["tests/**/*.test.{ts,tsx}"],

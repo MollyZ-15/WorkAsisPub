@@ -20,8 +20,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Desktop settings and compatibility tests faile
 & $node tests/desktop-sdk/sdk-smoke.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK MCP smoke failed' }
 $env:TZ = 'Asia/Shanghai'
-& $npm test
-if ($LASTEXITCODE -ne 0) { throw 'Full test suite failed' }
 & $npm run typecheck
 if ($LASTEXITCODE -ne 0) { throw 'Typecheck failed' }
 & $npm run build
@@ -104,6 +102,12 @@ if ($p.ExitCode -ne 0) { throw "Electron extracted bundle smoke failed ($($p.Exi
 if (-not $logs -or -not (Test-Path (Join-Path $logs.FullName 'smoke-receipt.txt'))) { throw 'Missing actual Chromium smoke receipt' }
 Get-Content (Join-Path $logs.FullName 'smoke-receipt.txt')
 Copy-Item (Join-Path $logs.FullName 'smoke-receipt.txt') (Join-Path $dist 'smoke-receipt.txt')
+# Both native EXE and the full unit/integration suite remain mandatory.
+# Run the native gate first so a slow independent fixture cannot hide the
+# actionable extracted-bundle diagnostics. No verified archive receipt or
+# artifact is published unless BOTH gates succeed.
+& $npm test
+if ($LASTEXITCODE -ne 0) { throw 'Full test suite failed' }
 $sum = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
 Set-Content (Join-Path $dist 'WorkAsis-Desktop-Windows-x64.sha256') "$sum  WorkAsis-Desktop-Windows-x64.zip" -Encoding ascii
 Write-Host "Verified archive SHA256: $sum"
