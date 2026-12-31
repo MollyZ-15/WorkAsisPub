@@ -12,7 +12,9 @@ function blank(children: ReactNode[]): boolean {
   return children.every((child) => child === null || child === undefined || (typeof child === "string" && child.trim() === ""));
 }
 
-export default function ReviewMarkdown({ content, reviewId, diaryDate, knowledgeRel, noteRel, domain = "life" }: { content: string; reviewId?: string; diaryDate?: string; knowledgeRel?: string; noteRel?: string; domain?: Domain }) {
+export default function ReviewMarkdown({ content, reviewId, diaryDate, knowledgeRel, noteRel, domain = "life", preserveSoftBreaks = false }: { preserveSoftBreaks?: boolean; content: string; reviewId?: string; diaryDate?: string; knowledgeRel?: string; noteRel?: string; domain?: Domain }) {
+  // Keep authored soft newlines in writing archives without changing other Markdown surfaces.
+  const textStyle = preserveSoftBreaks ? { whiteSpace: "pre-wrap" as const } : undefined;
   const tree = parseKnowledgeMarkdown(content);
   const headings = new Map<string, number>();
   const definitions = new Map(tree.children.flatMap((node) =>
@@ -70,14 +72,14 @@ export default function ReviewMarkdown({ content, reviewId, diaryDate, knowledge
         headings.set(name, count + 1);
         return createElement(`h${node.depth}`, { key, ...(knowledgeRel ? { id: count ? `${name}-${count}` : name } : {}) }, children);
       }
-      case "paragraph": return blank(children ?? []) ? null : <p key={key}>{children}</p>;
+      case "paragraph": return blank(children ?? []) ? null : <p key={key} style={textStyle}>{children}</p>;
       case "strong": return <strong key={key}>{children}</strong>;
       case "emphasis": return <em key={key}>{children}</em>;
       case "blockquote": return <blockquote key={key}>{children}</blockquote>;
       case "list": return blank(children ?? []) ? null : node.ordered
         ? <ol key={key} start={node.start ?? undefined}>{children}</ol>
         : <ul key={key}>{children}</ul>;
-      case "listItem": return blank(children ?? []) ? null : <li key={key}>{children}</li>;
+      case "listItem": return blank(children ?? []) ? null : <li key={key} style={textStyle}>{children}</li>;
       case "inlineCode": return <code key={key}>{node.value}</code>;
       case "code": return <pre key={key} data-language={node.lang ?? undefined}><code className={node.lang ? `language-${node.lang}` : undefined}>{node.value}</code></pre>;
       case "table": {

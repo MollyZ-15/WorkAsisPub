@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 export default async function WorkTimelinePage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; id?: string; edit?: string }>;
+  searchParams: Promise<{ date?: string; id?: string; edit?: string; writing?: string }>;
 }) {
-  const { date, id, edit } = await searchParams;
+  const { date, id, edit, writing } = await searchParams;
   const selected =
     typeof date === "string" && isValidDate(date)
       ? date
@@ -22,9 +22,10 @@ export default async function WorkTimelinePage({
       : undefined;
   return (
     <Timeline
-      key={`${reviewId ?? selected}:${edit === "1"}`}
+      key={`${reviewId ?? selected}:${edit === "1"}:${writing ?? ""}`}
       initialDate={selected}
       initialId={reviewId}
+      initialWriting={writing==="performance" || writing==="award" ? writing : undefined}
       initialEdit={edit === "1"}
     />
   );

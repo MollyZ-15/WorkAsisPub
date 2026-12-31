@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({ mutate: vi.fn(), data: {
 } }));
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
+  useEffect: () => {},
   useRef: (initial: unknown) => {
     const index = state.cursor++;
     if (!(index in state.values)) state.values[index] = { current: initial };

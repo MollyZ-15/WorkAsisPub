@@ -61,8 +61,12 @@ export function vaultJobStatus(file: string, store: VaultStore, id: string): "qu
     WHERE id=? AND root=? AND generation=?`).get(id, root, generation) as { status: "queued" | "running" | "done" | "failed" } | undefined)?.status);
 }
 
+export function reviewJobStatus(file: string, store: VaultStore, job: VaultJob) {
+  return vaultJobStatus(file, store, jobId(file, store, job));
+}
+
 export function reviewJobPending(file: string, store: VaultStore, job: VaultJob): boolean {
-  const status = vaultJobStatus(file, store, jobId(file, store, job));
+  const status = reviewJobStatus(file, store, job);
   return status === "queued" || status === "running";
 }
 

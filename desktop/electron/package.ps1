@@ -19,6 +19,9 @@ if ($LASTEXITCODE -ne 0) { throw 'IPC transport unit test failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Desktop settings and compatibility tests failed' }
 & $node tests/desktop-sdk/sdk-smoke.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK MCP smoke failed' }
+$env:TZ = 'Asia/Shanghai'
+& $npm test
+if ($LASTEXITCODE -ne 0) { throw 'Full test suite failed' }
 & $npm run typecheck
 if ($LASTEXITCODE -ne 0) { throw 'Typecheck failed' }
 & $npm run build
@@ -27,6 +30,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Next.js build failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Real production build IPC smoke test failed' }
 & $node tests/desktop-sdk/app-smoke.cjs
 if ($LASTEXITCODE -ne 0) { throw 'Real SDK application IPC smoke failed' }
+& $node tests/desktop-sdk/writing-ipc-acceptance.cjs
+if ($LASTEXITCODE -ne 0) { throw 'SDK writing flow IPC acceptance failed' }
 Push-Location $PSScriptRoot
 try {
   & $npm ci --no-audit --no-fund
@@ -52,7 +57,7 @@ $app = Join-Path $resources 'workasis-app'
 $runtime = Join-Path $resources 'runtime'
 New-Item -ItemType Directory -Path $shell,$app,$runtime -Force | Out-Null
 # Electron consumes the local main entry; only code and platform runtime in this folder.
-foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','credential-storage.cjs','display-settings.cjs','display-preload.cjs','settings-smoke.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
+foreach ($file in @('main.cjs','bridge.cjs','worker.cjs','memory-http.cjs','local-origin.cjs','runtime-env.cjs','credential-storage.cjs','display-settings.cjs','display-preload.cjs','settings-smoke.cjs','fusion-smoke.cjs','smoke.cjs','wire.cjs')) { Copy-Item (Join-Path $PSScriptRoot $file) $shell }
 Set-Content (Join-Path $shell 'package.json') '{"name":"WorkAsis","version":"1.0.0","main":"main.cjs","private":true}' -Encoding ascii
 # Next's standalone tracing can copy runner-specific paths; install pinned production dependencies.
 Copy-Item 'package.json','package-lock.json','next.config.ts' -Destination $app

@@ -12,10 +12,11 @@
 import { appDbPath } from "@/lib/env";
 import { getNativeClient } from "@/lib/agent/native";
 import { nativeSessionFor } from "@/lib/agent/native-session";
-import type { DshNativeClient } from "@/lib/agent/dsh-native";
+import type { DshNativeClient, NativeWritingStreamOptions } from "@/lib/agent/dsh-native";
+export type { NativeTurnProgress, NativeWritingStreamOptions } from "@/lib/agent/dsh-native";
 import { getAiEnabled } from "@/lib/settings/ai";
 import { setSessionDomain, vaultContext } from "@/lib/agent/vault-context";
-import { DesktopSdkGateway, type SdkJobContext } from "./desktop-sdk";
+import { DesktopSdkGateway, type SdkHistory } from "./desktop-sdk";
 import type { Domain } from "@/lib/mode";
 
 export interface AgentTool {
@@ -26,12 +27,14 @@ export interface AgentTool {
   run(args: Record<string, unknown>): Promise<unknown>;
 }
 
+export interface AgentChatOptions extends NativeWritingStreamOptions { root?: string; history?: SdkHistory }
+
 export interface AgentGateway {
   /**
    * 流式回复：逐段 yield 增量文本，拼接即完整回复。
    * `domain` 决定这次会话读哪一域的规则文档，缺省 Life。
    */
-  chat(sessionId: string, message: string, domain?: Domain, signal?: AbortSignal, context?: SdkJobContext): AsyncIterable<string>;
+  chat(sessionId: string, message: string, domain?: Domain, signal?: AbortSignal, options?: AgentChatOptions): AsyncIterable<string>;
   closeSession?(sessionId: string): Promise<void>;
   /** 注册工具集（dsh 插件回调 Next.js 单写者 API，#16 填充） */
   registerTools(tools: AgentTool[]): void;
@@ -84,7 +87,7 @@ export class NativeAgentGateway implements AgentGateway {
     this.tools.push(...tools);
   }
 
-  async *chat(sessionId: string, message: string, domain: Domain = "life", signal?: AbortSignal): AsyncIterable<string> {
+  async *chat(sessionId: string, message: string, domain: Domain = "life", signal?: AbortSignal, options?: AgentChatOptions): AsyncIterable<string> {
     signal?.throwIfAborted();
     const appDb = this.appDb ?? appDbPath();
     const enabled = this.enabled ?? (() => getAiEnabled(appDb));
@@ -105,10 +108,17 @@ export class NativeAgentGateway implements AgentGateway {
       if (!enabled() || !current.ready || current.switching || current.generation !== context.generation) {
         throw new Error("当前目录 AI 暂停");
       }
+      const writing=domain==="work"&&sessionId.startsWith("writing-");
+      if(options?.writingStream&&!writing)throw new Error("直接写作流仅允许独立工作写作会话");
       const nativeId = await nativeSessionFor(appDb, mapping, () => client.createSession());
       setSessionDomain(appDb, nativeId, domain);
       signal?.throwIfAborted();
-      yield* (signal ? client.runTurnStreaming(nativeId, message, { signal }) : client.runTurnStreaming(nativeId, message));
+      const live=!!(options?.writingStream||options?.streamMode);
+      const ownedCancel=writing||options?.cancelOnAbort===true;
+      yield* (signal||ownedCancel||live ? client.runTurnStreaming(nativeId, message, {
+        ...(signal?{signal}:{}),...(live?options:{}),
+        ...(ownedCancel?{cancelOnAbort:true}:{}),
+      }) : client.runTurnStreaming(nativeId, message));
     } finally {
       release();
       if (this.pendingTurns.get(key) === tail) this.pendingTurns.delete(key);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Check, X } from "lucide-react";
 import IconChip from "@/components/ui/IconChip";
@@ -13,12 +13,13 @@ import {
   textImage,
 } from "@/lib/achievements/image";
 import { useAchievementDefaultColor } from "@/lib/hooks/useAchievements";
-import type { Domain } from "@/lib/mode";
+import { isDomain, modePath, type Domain } from "@/lib/mode";
 
 /** 待确认候选(与 lib/achievements/pending.ts 的 AchievementCandidate 对应)。 */
 interface PendingItem {
   id: string;
   kind: "ai" | "goal";
+  domain: Domain;
   title: string;
   date: string;
   note: string;
@@ -54,24 +55,28 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [readingImage, setReadingImage] = useState(false);
   const [actError, setActError] = useState<string | null>(null);
+  const [confirmedDomain, setConfirmedDomain] = useState<Domain | null>(null);
+  const domainFieldName = useId();
   const [preview, setPreview] = useState<{
     item: PendingItem;
     image: ImageInput;
     title: string;
     note: string;
+    targetDomain: Domain;
   } | null>(null);
 
   const items = data?.items ?? [];
-  if (error !== undefined || items.length === 0) return null;
+  if ((error !== undefined || items.length === 0) && !confirmedDomain && !preview) return null;
 
   const act = async (
     action: "confirm" | "dismiss",
     id: string,
     image?: ImageInput,
-    edits?: { title: string; note: string },
+    edits?: { title: string; note: string; targetDomain: Domain },
   ) => {
     setBusy(id);
     setActError(null);
+    setConfirmedDomain(null);
     try {
       const res = await fetch(`/api/achievements/pending/${action}`, {
         method: "POST",
@@ -84,8 +89,12 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
         } | null;
         throw new Error(body?.error ?? `操作失败: ${res.status}`);
       }
+      const result = (await res.json()) as PendingResponse & { confirmedDomain?: Domain };
+      if (action === "confirm" && isDomain(result.confirmedDomain)) {
+        setConfirmedDomain(result.confirmedDomain);
+      }
       setPreview(null);
-      await mutate();
+      await mutate(result);
       // 上墙后成就墙列表也要刷新
       await globalMutate(
         (key) =>
@@ -101,9 +110,19 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
 
   return (
     <section className="mb-5 rounded-[18px] border border-[var(--primary)]/30 bg-[var(--card)] p-4">
-      <p className="mb-3 text-[13px] font-bold text-[var(--primary-strong)]">
-        待确认 · {items.length} 条新成就
-      </p>
+      {confirmedDomain && (
+        <p role="status" className="mb-3 text-sm font-medium text-[var(--primary-strong)]">
+          已上墙至{confirmedDomain === "work" ? "工作" : "生活"}成就墙。
+          {confirmedDomain !== domain && (
+            <a className="ml-2 underline" href={modePath(confirmedDomain, "/achievements")}>前往查看</a>
+          )}
+        </p>
+      )}
+      {items.length > 0 && (
+        <p className="mb-3 text-[13px] font-bold text-[var(--primary-strong)]">
+          待确认 · {items.length} 条新成就
+        </p>
+      )}
       <div className="flex flex-col gap-3">
         {items.map((item) => (
           <div
@@ -144,6 +163,7 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
                     image: textImage(item.title, item.note),
                     title: item.title,
                     note: item.note,
+                    targetDomain: item.domain,
                   })
                 }
                 className={primaryButton}
@@ -174,6 +194,27 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
             className="max-h-[85vh] w-full max-w-[480px] overflow-y-auto rounded-2xl bg-[var(--card)] p-5"
           >
             <h2 className="font-bold">确认成就</h2>
+            <fieldset disabled={busy !== null} className="mt-3">
+              <legend className="text-xs font-semibold">成就归属</legend>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                {(["life", "work"] as const).map((targetDomain) => (
+                  <label key={targetDomain} className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)] p-2.5 text-sm has-[:checked]:border-[var(--primary)]">
+                    <input
+                      type="radio"
+                      name={domainFieldName}
+                      value={targetDomain}
+                      checked={preview.targetDomain === targetDomain}
+                      onChange={() => setPreview({ ...preview, targetDomain })}
+                      className="accent-[var(--primary)]"
+                    />
+                    {targetDomain === "work" ? "工作成就" : "生活成就"}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+                只改变上墙的归属，不移动原日记。
+              </p>
+            </fieldset>
             <label className="mt-3 block text-xs">
               标题
               <input
@@ -236,11 +277,12 @@ export default function PendingQueue({ domain }: { domain: Domain }) {
                     void act("confirm", preview.item.id, preview.image, {
                       title: preview.title,
                       note: preview.note,
+                      targetDomain: preview.targetDomain,
                     });
                 }}
                 className={primaryButton}
               >
-                {busy ? "保存中…" : "确认上墙"}
+                {busy ? "保存中…" : preview.targetDomain === "work" ? "确认上墙 · 工作" : "确认上墙 · 生活"}
               </button>
             </div>
           </div>

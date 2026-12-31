@@ -105,7 +105,7 @@ it("guards cross-type shortcuts and reuses the current record for same-record ed
   const guard = bridge(render(), false);
   click(render(), "本周复盘");
   expect(editor(render()).type).toBe(DiaryArchive);
-  click(render(), "写今天");
+  click(render(), "＋ 日记");
   expect(guard.startEdit).toHaveBeenCalledTimes(1);
   expect(guard.canLeave).toHaveBeenCalledTimes(1);
   guard.canLeave.mockReturnValue(true);

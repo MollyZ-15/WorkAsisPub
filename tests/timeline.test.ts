@@ -12,7 +12,7 @@ vi.mock("swr", () => ({
     data:
       key === "/api/diary" || key === "/api/review/history"
         ? { items: [] }
-        : key.startsWith("/api/notes")
+        : key?.startsWith("/api/notes")
           ? { date: "2026-09-10", notes: "Diary text" }
           : {
               id: "2026-09-W2",
@@ -46,7 +46,7 @@ it("defaults to today's reading card and limits archive filters to all, diary an
   expect(archive).not.toContain("周复盘");
   expect(archive).not.toContain("月复盘");
   expect(archive).not.toContain("年复盘");
-  expect(html).toContain("写今天");
+  expect(html).toContain("＋ 日记");
   expect(html).toContain("本周复盘");
   expect(html).toContain("Diary text");
   expect(html).not.toContain("保存修改");

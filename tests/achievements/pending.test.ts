@@ -5,7 +5,7 @@ import path from "node:path";
 import { VaultStore } from "@/lib/vault/store";
 import { DailyNotes } from "../vault/fact-fixture";
 import { listAchievements } from "@/lib/achievements/achievements";
-import { getCandidate, listPending } from "@/lib/achievements/pending";
+import { addCandidate, getCandidate, listPending } from "@/lib/achievements/pending";
 import {
   confirmCandidate,
   dismissCandidate,
@@ -14,6 +14,7 @@ import {
   parseAiExtracted,
 } from "@/lib/achievements/extract";
 import type { AgentGateway } from "@/lib/agent/gateway";
+import { GET as wallGET } from "@/app/api/achievements/route";
 import { GET as pendingGET } from "@/app/api/achievements/pending/route";
 import { POST as confirmPOST } from "@/app/api/achievements/pending/confirm/route";
 import { POST as dismissPOST } from "@/app/api/achievements/pending/dismiss/route";
@@ -229,6 +230,70 @@ describe("API", () => {
     expect(achievements).toHaveLength(1);
     expect(achievements[0].title).toBe("改后标题");
     expect(achievements[0].note).toBe("改后小记");
+  });
+
+  it.each([
+    ["life", "work"],
+    ["work", "life"],
+  ] as const)("确认时显式选择 %s → %s，正确落盘并从原队列移除", async (sourceDomain, targetDomain) => {
+    const candidate = addCandidate(appDb(), {
+      kind: "ai", title: "归属测试", date: TODAY, note: "原注解", source: "原始摘录",
+      fingerprint: "ai:归属测试", domain: sourceDomain,
+    })!;
+    const response = await confirmPOST(new Request("http://test/api/achievements/pending/confirm", {
+      method: "POST",
+      body: JSON.stringify({ id: candidate.id, domain: sourceDomain, targetDomain, title: "改后标题", note: "改后小记" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ items: [], confirmedDomain: targetDomain });
+    expect(listPending(appDb(), sourceDomain)).toEqual([]);
+    expect(getCandidate(appDb(), candidate.id)).toMatchObject({ status: "confirmed", domain: targetDomain });
+    const { achievements } = await listAchievements(store());
+    expect(achievements).toHaveLength(1);
+    expect(achievements[0]).toMatchObject({
+      title: "改后标题", note: "改后小记", type: "ai", domain: targetDomain,
+      body: "改后小记\n\n> 来源:原始摘录",
+    });
+    const raw = await readFile(path.join(vaultDir, achievements[0].rel), "utf8");
+    if (targetDomain === "work") expect(raw).toContain("domain: work");
+    else expect(raw).not.toContain("domain:");
+    for (const domain of [sourceDomain, targetDomain, "all"]) {
+      const wall = await wallGET(new Request(`http://test/api/achievements?domain=${domain}&type=ai`));
+      expect(wall.status).toBe(200);
+      const result = await wall.json() as { items: Array<{ title: string }> };
+      expect(result.items.map(item => item.title)).toEqual(domain === sourceDomain ? [] : ["改后标题"]);
+    }
+    const repeat = await confirmPOST(new Request("http://test/api/achievements/pending/confirm", {
+      method: "POST", body: JSON.stringify({ id: candidate.id, domain: sourceDomain, targetDomain }),
+    }));
+    expect(repeat.status).toBe(409);
+    expect((await listAchievements(store())).achievements).toHaveLength(1);
+  });
+
+  it.each(["all", "both", "", null, 1])("拒绝非法目标归属 %s，候选仍待确认", async (targetDomain) => {
+    const candidate = addCandidate(appDb(), {
+      kind: "ai", title: "待处理", date: TODAY, note: "", source: "",
+      fingerprint: "ai:待处理", domain: "life",
+    })!;
+    const response = await confirmPOST(new Request("http://test/api/achievements/pending/confirm", {
+      method: "POST", body: JSON.stringify({id: candidate.id, domain: "life", targetDomain}),
+    }));
+    expect(response.status).toBe(400);
+    expect(getCandidate(appDb(), candidate.id)?.status).toBe("pending");
+    expect((await listAchievements(store())).achievements).toHaveLength(0);
+  });
+
+  it("旧客户端不传 targetDomain 时仍沿用入队归属，不因列表筛选改写", async () => {
+    const candidate = addCandidate(appDb(), {
+      kind: "ai", title: "旧客户端", date: TODAY, note: "", source: "",
+      fingerprint: "ai:旧客户端", domain: "work",
+    })!;
+    const response = await confirmPOST(new Request("http://test/api/achievements/pending/confirm", {
+      method: "POST", body: JSON.stringify({id: candidate.id, domain: "all"}),
+    }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).confirmedDomain).toBe("work");
+    expect((await listAchievements(store())).achievements[0].domain).toBe("work");
   });
 
   it("非法请求:缺 id 400;未知 id 404", async () => {

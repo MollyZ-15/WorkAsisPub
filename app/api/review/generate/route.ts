@@ -5,6 +5,7 @@ import { reviewKindOf } from "@/lib/review/data";
 import { streamReview } from "@/lib/review/generate";
 import { getDraft } from "@/lib/review/store";
 import { getAiEnabled } from "@/lib/settings/ai";
+import { cancelReviewRun, findReviewRun, reviewRunResponse, startReviewRun } from "@/lib/review/live-run";
 import { parseDomainFilter } from "@/lib/mode";
 
 /**
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "请求体须为 JSON" }, { status: 400 });
   }
-  const { id, domain: rawDomain } = (body ?? {}) as Record<string, unknown>;
+  const { id, domain: rawDomain, action, runId } = (body ?? {}) as Record<string, unknown>;
   if (typeof id !== "string" || reviewKindOf(id) === null) {
     return Response.json({ error: "非法的复盘 id" }, { status: 400 });
   }
@@ -29,6 +30,20 @@ export async function POST(request: Request) {
   const appDb = appDbPath();
   if ((process.env.AGENT_BACKEND ?? "mock") !== "mock" && !getAiEnabled(appDb)) {
     return Response.json({ error: "AI 已全局关闭,可在设置中心开启" }, { status: 403 });
+  }
+  const store = new VaultStore(vaultPath());
+  // New clients explicitly negotiate the shared event contract. Legacy SSE and
+  // text/plain retain their existing wire format and request-scoped cancellation.
+  if (action === "cancel" || action === "resume" || request.headers.get("x-workasis-stream") === "1") {
+    const existing = typeof runId === "string" ? findReviewRun(store, appDb, id, domain, runId) : undefined;
+    if (action === "cancel") {
+      return existing && cancelReviewRun(existing)
+        ? Response.json({ cancelled: true })
+        : Response.json({ error: "该生成任务已结束或不属于手动生成" }, { status: 409 });
+    }
+    if (action === "resume") return existing ? reviewRunResponse(existing, request.signal)
+      : Response.json({ error: "生成任务已结束，请刷新查看草稿" }, { status: 409 });
+    return reviewRunResponse(startReviewRun(store, dbPath(), appDb, id, dayjs().format("YYYY-MM-DD"), domain, "manual"), request.signal);
   }
   const events = request.headers.get("accept")?.includes("text/event-stream") ?? false;
   const cancellation = new AbortController();

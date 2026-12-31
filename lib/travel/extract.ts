@@ -1,3 +1,4 @@
+import { collectStructured } from "@/lib/agent/structured-consumer";
 import { getGateway, type AgentGateway } from "@/lib/agent/gateway";
 import { loadPromptTemplate, renderPrompt } from "@/lib/agent/prompts";
 import { VaultStore } from "@/lib/vault/store";
@@ -17,14 +18,8 @@ export async function extractTravel(
     const event = JSON.parse(source.text);
     if (event.start > new Date().toISOString().slice(0, 10)) return;
     const template = await loadPromptTemplate(store, "travel-extract");
-    let raw = "";
-    for await (const chunk of (gateway ?? getGateway()).chat(
-      `travel:${id}:${source.version}`,
-      renderPrompt(template, { eventText: source.text })
-    )) {
-      raw += chunk;
-      if (raw.length > 50000) return;
-    }
+    const raw = await collectStructured(gateway ?? getGateway(), `travel:${id}:${source.version}`,
+      renderPrompt(template, { eventText: source.text }), undefined, {}, 50_000);
     const match = /^\s*(?:```json\s*)?(\[[\s\S]*\])(?:\s*```)?\s*$/.exec(raw);
     if (!match) return;
     const values = JSON.parse(match[1]);

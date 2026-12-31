@@ -3,7 +3,7 @@ import { DEFAULT_PROMPTS, type PromptName } from "@/lib/agent/prompts-defaults";
 import { promptRel } from "@/lib/agent/prompts";
 import { DIARY_TEMPLATE_REL, DIARY_TEMPLATE_SEED, validateDiaryTemplate } from "@/lib/diary/template";
 import { defaultReviewTemplate, templateRel, type ReviewKind } from "@/lib/review/template";
-import { seedTextIfMissing } from "@/lib/vault/seed-files";
+import { readSeedText, seedTextIfMissing } from "@/lib/vault/seed-files";
 
 export type TemplateCategory = "system" | "journal" | "manual";
 export interface TemplateDefinition {
@@ -18,6 +18,8 @@ const labels: Record<PromptName, [string, string]> = {
   "review-followup": ["复盘建议", "根据已确认复盘提出少量建议"],
   "wiki-ingest": ["知识整理", "按主题归纳原始资料并保留来源"],
   "wiki-lint": ["知识巡检", "识别矛盾、过时结论与来源不足"],
+  "work-performance-review": ["绩效自评生成", "工作时光轴绩效 AI 生成的结构、篇幅和事实要求"],
+  "work-award-writing": ["报奖词生成", "工作时光轴报奖词 AI 生成的结构、篇幅和事实要求"],
   "travel-extract": ["旅行提取", "只提取实际发生的本人旅行"],
 };
 const reviewLabel: Record<ReviewKind, string> = {week: "周", month: "月", year: "年"};
@@ -64,7 +66,31 @@ export function validateTemplateText(item: TemplateDefinition, content: unknown)
   if (typeof content !== "string" || !content.trim() || content.length > 65_536) throw new Error("内容不能为空且最长 65536 字符");
   if (item.id === "journal-diary") validateDiaryTemplate(content);
 }
+export type WritingPromptName = "work-performance-review" | "work-award-writing";
+const legacyWritingPrompts: Record<WritingPromptName, TemplateDefinition> = {
+  "work-performance-review": manual[0],
+  "work-award-writing": manual[1],
+};
+
+/** On upgrade, make existing custom writing instructions effective without
+ * replacing either the old manual file or an already-present canonical file.
+ * An untouched old default is intentionally not used as an AI-generation prompt.
+ */
+export async function initializeWritingPrompt(root: string, name: WritingPromptName) {
+  const rel = promptRel(name);
+  if (await readSeedText(root, rel) !== null) return;
+  const legacy = legacyWritingPrompts[name];
+  const previous = await readSeedText(root, legacy.rel);
+  const normalize = (text: string) => text.replace(/\r\n/g, "\n").trim();
+  const customized = previous !== null && !!previous.trim() && normalize(previous) !== normalize(legacy.defaultText);
+  await seedTextIfMissing(root, rel, customized ? previous : DEFAULT_PROMPTS[name]);
+}
+
 export async function initializeTemplateLibrary(root: string) {
   // No AI/API/network: initialize the fixed catalogue even when AI is off.
-  for (const item of TEMPLATE_LIBRARY) await seedTextIfMissing(root, item.rel, item.defaultText);
+  for (const item of TEMPLATE_LIBRARY) {
+    if (item.id === "system-work-performance-review") await initializeWritingPrompt(root, "work-performance-review");
+    else if (item.id === "system-work-award-writing") await initializeWritingPrompt(root, "work-award-writing");
+    else await seedTextIfMissing(root, item.rel, item.defaultText);
+  }
 }

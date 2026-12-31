@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import dayjs from "dayjs";
 import clsx from "clsx";
@@ -24,6 +24,9 @@ interface ReviewResponse {
   draftUpdatedAt?: string | null;
   generationPending?: boolean;
   suggestionPending?: boolean;
+  suggestionStatus?: "queued" | "running" | "done" | "failed";
+  generationRunId?: string;
+  generationRunOwner?: "manual" | "background";
 }
 
 interface HistoryItem {
@@ -85,6 +88,13 @@ export default function ReviewEditor({
   const [pendingEdit, setPendingEdit] = useState(initialEdit);
   const [readOnly, setReadOnly] = useState(embedded);
   const [generationPreview, setGenerationPreview] = useState<string | null>(null);
+  const [generationStage, setGenerationStage] = useState("正在整理复盘资料…");
+  const [generationOwner, setGenerationOwner] = useState<"manual" | "background">("manual");
+  const [canStopGeneration, setCanStopGeneration] = useState(false);
+  const generationRunId = useRef<string | null>(null);
+  const readerAbort = useRef<AbortController | null>(null);
+  const lastAttachedId = useRef<string | null>(null);
+  useEffect(() => () => { readerAbort.current?.abort(); }, []);
   const writing = useRef(false);
   if (pendingEdit && data && !loadError) {
     setPendingEdit(false);
@@ -124,9 +134,32 @@ export default function ReviewEditor({
     }
   };
 
-  const generate = () =>
+  const stopGeneration = async () => {
+    const runId = generationRunId.current;
+    if (!runId || generationOwner !== "manual") return;
+    setCanStopGeneration(false);
+    try {
+      const res = await fetch("/api/review/generate", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, domain, action: "cancel", runId }),
+      });
+      if (!res.ok) throw new Error("生成任务可能已结束，请刷新查看草稿");
+      setGenerationStage("正在停止生成…");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "停止失败");
+      setCanStopGeneration(true);
+    }
+  };
+  const generate = (resumeId?: string) =>
     run(async () => {
       setGenerationPreview("");
+      setGenerationStage("正在整理复盘资料…");
+      setGenerationOwner(resumeId ? data?.generationRunOwner ?? "manual" : "manual");
+      setCanStopGeneration(false);
+      generationRunId.current = resumeId ?? null;
+      const abort = new AbortController();
+      readerAbort.current = abort;
+      let typed = false;
       let acc = "";
       let provisional = "";
       let target = "";
@@ -149,7 +182,7 @@ export default function ReviewEditor({
         else caughtUp?.();
       };
       const updatePreview = (isModelText: boolean) => {
-        target = provisional ? `${acc}${acc ? "\n" : ""}${provisional}` : acc;
+        target = provisional ? `${acc}${acc && !typed ? "\n" : ""}${provisional}` : acc;
         if (!animate || (!isModelText && frame === undefined)) {
           visible = target;
           setGenerationPreview(visible);
@@ -166,24 +199,64 @@ export default function ReviewEditor({
         }
       };
       try {
-        const res = await fetch("/api/review/generate", {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "text/event-stream" },
-          body: JSON.stringify({ id, domain }),
-        });
-        if (!res.ok) {
-          const json = (await res.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(json?.error ?? `请求失败: ${res.status}`);
-        }
-        try {
-          const result = await consumeReviewGeneration(res, (chunk) => {
-            acc += chunk;
-            provisional = "";
-            updatePreview(false);
-          }, (delta) => {
-            provisional = delta === null ? "" : provisional + delta;
-            updatePreview(delta !== null);
+        const open = async (resume?: string) => {
+          const res = await fetch("/api/review/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "text/event-stream", "x-workasis-stream": "1" },
+            body: JSON.stringify({ id, domain, ...(resume ? { action: "resume", runId: resume } : {}) }),
+            signal: abort.signal,
           });
+          if (!res.ok) {
+            const json = (await res.json().catch(() => null)) as { error?: string } | null;
+            if (resume) throw new ReviewGenerationError(json?.error ?? "生成任务已结束", true);
+            throw new Error(json?.error ?? `请求失败: ${res.status}`);
+          }
+          typed = res.headers.get("x-workasis-stream") === "1";
+          const runId = res.headers.get("x-workasis-review-run");
+          const owner = res.headers.get("x-workasis-review-owner") === "background" ? "background" : "manual";
+          if (runId) {
+            generationRunId.current = runId;
+            lastAttachedId.current = runId;
+            setGenerationOwner(owner);
+            setCanStopGeneration(owner === "manual");
+          }
+          return res;
+        };
+        const consume = (res: Response) => consumeReviewGeneration(res, chunk => {
+          acc += chunk;
+          provisional = "";
+          updatePreview(false);
+        }, delta => {
+          // Typed text deltas already carry their boundary separator; legacy deltas do not.
+          provisional = delta === null ? "" : provisional + delta;
+          if (delta !== null) setGenerationStage("AI 正在写复盘 · 预览会随校验更新");
+          updatePreview(delta !== null);
+        }, {
+          signal: abort.signal,
+          onReplace: (replacement, stage) => {
+            acc = replacement; provisional = "";
+            if (stage === "repair") setGenerationStage("正在核对并修正当前段落…");
+            updatePreview(false);
+          },
+          onActivity: activity => {
+            const message = activity.phase === "output" ? "AI 正在写复盘 · 预览会随校验更新"
+              : activity.event === "reasoning-delta" ? "AI 正在分析复盘资料…"
+              : activity.phase === "tool" ? "AI 正在处理资料…"
+              : activity.phase === "waiting" ? "等待模型继续输出…"
+              : activity.phase === "connecting" || activity.phase === "queued" ? "正在连接 AI…"
+              : activity.phase === "finished" ? "正在核对生成内容…" : "AI 正在分析复盘资料…";
+            setGenerationStage(message);
+          },
+        });
+        try {
+          let result;
+          try { result = await consume(await open(resumeId)); }
+          catch (error) {
+            const key = generationRunId.current;
+            if (!(error instanceof ReviewGenerationError) || !error.transport || !key || abort.signal.aborted) throw error;
+            setGenerationStage("连接中断，正在恢复生成…");
+            result = await consume(await open(key));
+          }
           if (frame !== undefined) {
             // A background tab may suspend animation frames. The editable draft must still open.
             await new Promise<void>((resolve) => {
@@ -199,6 +272,7 @@ export default function ReviewEditor({
             setText(fresh?.draft ?? acc);
           }
         } catch (error) {
+          if (abort.signal.aborted) return;
           if (error instanceof ReviewGenerationError && error.transport) {
             // A dropped response does not necessarily mean server-side generation failed.
             try {
@@ -215,14 +289,29 @@ export default function ReviewEditor({
             } catch { /* Preserve the received text and show the original interruption. */ }
           }
           // A failed attempt must not replace an existing draft with an incomplete one.
-          if (acc.trim() && !editing.trim()) setText(acc);
+          if (!typed && acc.trim() && !editing.trim()) setText(acc);
           throw error;
         }
       } finally {
         if (frame !== undefined) cancelAnimationFrame(frame);
+        generationRunId.current = null;
+        readerAbort.current = null;
+        setCanStopGeneration(false);
         setGenerationPreview(null);
       }
     });
+
+  // After reload/period selection, join the already-running scoped task instead
+  // of starting another model turn. Background ownership is never cancelled by UI.
+  useEffect(() => {
+    const key = data?.generationRunId;
+    if (key && !busy && lastAttachedId.current !== key) {
+      lastAttachedId.current = key;
+      void generate(key);
+    }
+    // generation is intentionally triggered by run identity, not every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.generationRunId, busy]);
 
   const confirm = () =>
     run(async () => {
@@ -239,7 +328,7 @@ export default function ReviewEditor({
       }
       const result = await res.json() as { suggestionPending?: boolean };
       await mutate(current => current ? { ...current, status: "confirmed", confirmed: content, draft: null,
-        suggestion: null, generationPending: false, suggestionPending: result.suggestionPending } : current, { revalidate: false });
+        suggestion: null, generationPending: false, suggestionPending: result.suggestionPending, suggestionStatus: result.suggestionPending ? "queued" : undefined } : current, { revalidate: false });
       setText(null);
       setReadOnly(true);
       void history.mutate();
@@ -489,8 +578,9 @@ export default function ReviewEditor({
             {generationPreview !== null ? (
               <div className="space-y-2">
                 <p role="status" className="text-xs text-[var(--muted-foreground)]">
-                  {generationPreview ? "AI 正在写复盘 · 预览会随校验更新" : "正在整理复盘资料…"}
+                  {generationStage}
                 </p>
+                {canStopGeneration && generationOwner === "manual" && <button type="button" onClick={() => void stopGeneration()} className="rounded-full bg-[var(--muted)] px-3 py-1.5 text-xs font-semibold">停止生成</button>}
                 {generationPreview && (
                   <div className="flex max-h-[55vh] flex-col-reverse overflow-y-auto rounded-lg border border-[var(--border)]">
                     <pre aria-label="复盘生成预览" className="whitespace-pre-wrap break-words p-3 font-sans text-sm leading-relaxed">{generationPreview}</pre>
@@ -502,7 +592,8 @@ export default function ReviewEditor({
               {(() => {
                 const suggestion = data.suggestion;
                 if (suggestion === null || suggestion === "") {
-                  return data.suggestionPending ? <p role="status" className="mt-4 text-xs text-[var(--muted-foreground)]">AI 建议生成中…</p> : null;
+                  return data.suggestionPending ? <p role="status" className="mt-4 text-xs text-[var(--muted-foreground)]">AI 建议在后台整理中，复盘已保存…</p>
+                    : data.suggestionStatus === "failed" ? <p role="status" className="mt-4 text-xs text-[var(--muted-foreground)]">AI 建议暂未生成成功，已保存的复盘不受影响。</p> : null;
                 }
                 return (
                   <div className="mt-4 rounded-[12px] bg-[var(--muted)] p-3">

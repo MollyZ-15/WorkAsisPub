@@ -6,12 +6,14 @@ import {randomUUID} from 'node:crypto';
 import {writeProfile} from './profile.mjs';
 const ROOT = () => process.cwd();
 const MAX_LINE = 16 * 1024 * 1024;
-const allowedTool = 'mcp__workasis__read_history';
+import {SdkTurnStream} from './turn-stream.mjs';
 
 export class DesktopSdkClient {
-  constructor({key,model,history,root=ROOT(),testPreload}) {
+  constructor({key,model,history,root=ROOT(),testPreload,writing=false,testTiming}) {
     if (!key) throw new Error('尚未配置 DeepSeek API Key');
-    this.pending = new Map(); this.nextId=0; this.events=[]; this.closed=false; this.busy=false;
+    if(testPreload&&!/^sk-fixture-/.test(key))throw new Error('SDK 隔离验收只允许合成凭据');
+    this.pending = new Map(); this.nextId=0; this.closed=false; this.busy=false; this.revision=0;
+    this.writing=writing; this.testTiming=testPreload?testTiming:undefined;
     this.id=randomUUID();
     this.history=history;this.covered=new Set();
     const scriptDir=path.join(root,'server','desktop-sdk');
@@ -22,7 +24,7 @@ export class DesktopSdkClient {
     try {
       const snapshot=path.join(this.directory,'history.json');
       writeFileSync(snapshot,JSON.stringify(history),{mode:0o600});
-      const patch=writeProfile(this.directory,snapshot,process.execPath,scriptDir);
+      const patch=writeProfile(this.directory,snapshot,process.execPath,scriptDir,writing);
       // Explicit allowlist: do not inherit user environment files, vault, generic
       // credentials, DSH desktop settings, Node injection flags, or proxy overrides.
       const env={DSH_HOME:path.join(this.directory,'dsh'),DSH_TELEMETRY_DISABLED:'1',DSH_MAX_TOKENS_AS_SUCCESS:'false',DSH_PRIMARY_RUNTIME:'',DEEPSEEK_API_KEY:key};
@@ -56,7 +58,7 @@ export class DesktopSdkClient {
           const line=buffer.slice(0,end); buffer=buffer.slice(end+1);
           if(!line.trim()) continue;
           try { this.receive(JSON.parse(line)); }
-          catch { this.fail(new Error('DSH SDK 协议错误')); }
+          catch(error) { this.fail(error instanceof Error && /^DSH SDK|^SDK 未确认/.test(error.message)?error:new Error('DSH SDK 协议错误')); }
         }
       });
       this.ready=this.rpc('initialize',{cwd:this.directory,provider:'deepseek-official',model,maxTokens:8192,approvalRequests:true,capabilities:{userQuestions:true}},30000)
@@ -74,7 +76,7 @@ export class DesktopSdkClient {
     if(this.closed)return Promise.reject(new Error('DSH SDK 连接已关闭'));
     const id=++this.nextId;
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>this.fail(new Error('DSH SDK 请求超时，不自动重试')),timeout);
+      const timer=timeout===null?undefined:setTimeout(()=>this.fail(new Error('DSH SDK 请求超时，不自动重试')),timeout);
       this.pending.set(id,{resolve,reject,timer});
       try{this.send({id,method,params});}catch(error){this.fail(error);}
     });
@@ -90,53 +92,49 @@ export class DesktopSdkClient {
       // Do not expose provider error payload, which may include sensitive inputs.
       if(msg.error)p.reject(new Error('DSH SDK 执行失败，请检查模型配置、代理及配额'));
       else p.resolve(msg.result);
-    } else if(msg.method==='session.event' && msg.params?.sessionId===this.id && this.busy){
-      if(this.events.length>20000)throw Error('too many events');
-      const event=msg.params.event;
-      if(event.type==='tool/call' && event.data?.name!==allowedTool)throw Error('unauthorised tool');
-      const tools=event.type==='request/header' ? event.data?.header?.tools ?? [] : [];
-      if(tools.some(tool=>tool.name!==allowedTool))throw Error('unexpected tool surface');
-      this.events.push(event);
+    } else if(msg.params?.sessionId===this.id && this.busy && this.stream){
+      if(msg.method==='session.event')this.stream.event(msg.params.event);
+      else if(msg.method==='workasis.assistantStream')this.stream.frame(msg.params.frame);
     }
   }
-  async turn(message,signal){
+  async turn(message,signal,options={}){
     if(this.busy||this.closed)throw new Error('SDK 会话不可用');
     signal?.throwIfAborted();
-    this.busy=true;this.events=[];
+    this.busy=true;
     const abort=()=>this.fail(new Error('AI 已取消'));
     signal?.addEventListener('abort',abort,{once:true});
+    const idleMs=this.testTiming?.idleMs??120_000;
+    const maxIdleMs=this.testTiming?.maxIdleMs??210_000;
+    const hardMs=this.testTiming?.hardMs??(this.writing?360_000:600_000);
+    let idleTimer,hardTimer;
+    const scheduleIdle=()=>{
+      clearTimeout(idleTimer);
+      idleTimer=setTimeout(()=>{
+        // Alive process alone does not imply model progress. Allow one bounded
+        // silent interval, without resetting the true last-observed timestamp.
+        this.stream?.notify('waiting','running-status');
+        if(!this.stream?.running){this.fail(new Error('DSH SDK 长时间没有新输出'));return;}
+        idleTimer=setTimeout(()=>this.fail(new Error('DSH SDK 长时间没有新输出，超过静默等待上限')),Math.max(0,maxIdleMs-idleMs));
+      },idleMs);
+    };
+    const stream=new SdkTurnStream({history:this.history,covered:this.covered,writing:this.writing,
+      revision:this.revision,onText:options.onText,onProgress:options.onProgress,observe:scheduleIdle});
+    this.stream=stream;
     try{
       await this.ready;signal?.throwIfAborted();
+      stream.notify('queued');scheduleIdle();
+      hardTimer=setTimeout(()=>this.fail(new Error('DSH SDK 生成达到总时间上限')),hardMs);
       const receipt=await this.rpc('session/prompt',{sessionId:this.id,contentBlocks:[{type:'text',text:message}]});
       if(typeof receipt?.messageId!=='string')throw new Error('缺少 SDK 入队回执');
-      await this.rpc('session/wait',{sessionId:this.id});
+      // Turn lifetime is supervised by real event idle + hard bounds, not by
+      // an absolute 120s RPC deadline which aborts healthy streaming.
+      await this.rpc('session/wait',{sessionId:this.id},null);
       signal?.throwIfAborted();
-      // One prompt in flight per private process. Locate its exact entered user
-      // message and only accept a completed turn and final assistant text after it.
-      const started=this.events.filter(e=>e.type==='turn/start');
-      const entered=this.events.findIndex(e=>e.type==='user/message'&&e.data?.id===receipt.messageId);
-      const finished=this.events.filter(e=>e.type==='turn/end');
-      if(started.length!==1||entered<0||finished.length!==1||finished[0].data.turn!==started[0].data.turn||
-        finished[0].data.reason?.kind!=='completed')throw new Error('SDK 未确认当前请求完整结束');
-      const calls=new Set(this.events.slice(entered+1).filter(e=>e.type==='tool/call'&&e.data.name===allowedTool).map(e=>e.data.callId));
-      for (const e of this.events.slice(entered+1).filter(e=>e.type==='tool/result')) {
-        const m=e.data.message;
-        if(!calls.has(m.toolCallId)||m.isError) continue;
-        const value=JSON.parse(m.content.filter(b=>b.type==='text').map(b=>b.text).join(''));
-        if(value.domain!==this.history.domain||value.from<this.history.from||value.to>this.history.to)throw new Error('历史证据范围不一致');
-        for(const row of value.notes){
-          if(!this.history.notes.some(n=>n.date===row.date&&n.text===row.text))throw new Error('历史证据未校验');
-          this.covered.add(row.date);
-        }
-      }
-      if(this.history.notes.some(n=>!this.covered.has(n.date))) throw new Error('模型未完整读取本次复盘历史，未保存草稿');
-      const assistants=this.events.slice(entered+1).filter(e=>e.type==='assistant/message'&&e.data?.turn===started[0].data.turn&&!e.data.interrupted);
-      const last=assistants.at(-1)?.data?.message?.content;
-      const result=Array.isArray(last)?last.filter(b=>b.type==='text').map(b=>b.text).join('').trim():'';
-      if(!result||result.length>100000)throw new Error('SDK 未返回有效正文');
+      const result=stream.validate(receipt);
+      this.revision=stream.revision;
       return result;
     }catch(error){this.fail(error);throw error;}
-    finally{this.busy=false;signal?.removeEventListener('abort',abort);}
+    finally{clearTimeout(idleTimer);clearTimeout(hardTimer);this.stream=undefined;this.busy=false;signal?.removeEventListener('abort',abort);}
   }
   async close(){
     if(this.closing) return this.closing;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { StreamActivity } from "@/lib/agent/stream-events";
 import { useId, useRef, useState } from "react";
 import type { AddBookPayload, Book, BookPatch, BookStatus } from "@/lib/hooks/useLibrary";
 import DialogHeader, { dialogAction } from "@/components/ui/DialogHeader";
@@ -12,7 +13,7 @@ const STATUS_OPTIONS: Array<{ value: BookStatus; label: string }> = [
 ];
 
 type Props = { onClose: () => void } & (
-  { initial?: undefined; onSave: (payload: AddBookPayload) => Promise<unknown> } |
+  { initial?: undefined; onSave: (payload: AddBookPayload, onActivity?: (activity: StreamActivity) => void) => Promise<unknown> } |
   { initial: Book; onSave: (payload: BookPatch) => Promise<unknown> }
 );
 const field = "w-full rounded-[10px] border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-[13.5px] outline-none focus:border-[var(--primary)]";
@@ -27,6 +28,7 @@ export default function AddBookDialog(props: Props) {
   const [cover, setCover] = useState(initial?.cover ?? "");
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const headingId = useId();
   const formId = useId();
@@ -46,6 +48,7 @@ export default function AddBookDialog(props: Props) {
     pending.current = true;
     setSaving(true);
     setError(null);
+    setProgress("");
     try {
       if (props.initial) {
         const original = props.initial;
@@ -65,7 +68,8 @@ export default function AddBookDialog(props: Props) {
           ...(author.trim() ? { author: author.trim() } : {}),
           ...(cover.trim() ? { cover: cover.trim() } : {}),
           ...(year ? { year: Number(year) } : {}),
-        });
+        }, activity => setProgress(activity.phase === "finished" || activity.phase === "output" ?
+          "正在核对图书信息" : `AI 正在补全图书信息（${Math.floor(activity.elapsedMs / 1000)} 秒）`));
       }
       onClose();
     } catch (err) {
@@ -83,6 +87,7 @@ export default function AddBookDialog(props: Props) {
         <button type="submit" form={formId} disabled={saving || (!!initial && !dirty)} className={dialogAction.primary}>{saving ? "保存中…" : initial ? "保存" : "添加"}</button>
       </DialogHeader>
       <form id={formId} className="p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
+        {saving && progress && <p role="status" aria-live="polite" className="mb-3 text-xs">{progress}</p>}
         {error !== null && <p role="alert" className="mb-3 text-xs text-red-600">{error}</p>}
         <fieldset disabled={saving}>
         <label className="mb-3 block">

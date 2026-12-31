@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSWRConfig } from "swr";
+import { readStreamEvents } from "@/lib/agent/stream-events";
 import type { Domain } from "@/lib/mode";
 import { secondaryButton } from "./buttonStyles";
 
@@ -26,11 +27,22 @@ export default function ScanBackfill({ domain }: { domain: Domain }) {
     try {
       const res = await fetch("/api/achievements/pending/scan", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({}),
       });
       if (!res.ok) throw new Error(`扫描失败: ${res.status}`);
-      const { scanned, added, failed } = (await res.json()) as ScanResult;
+      let counts: ScanResult;
+      if (res.headers.get("content-type")?.includes("text/event-stream")) {
+        const terminal = await readStreamEvents<ScanResult, { date: string; completed: number; total: number; status: string; added?: number }>(res, event => {
+          if (event.type !== "progress") return;
+          const step = event.progress;
+          setMessage(`${step.date} · ${step.completed}/${step.total} 天 · ${step.status === "failed" ? "失败，可重试" : step.status === "skipped" ? "已跳过" : step.status === "processed" ? `新增 ${step.added ?? 0} 条` : "正在扫描"}`);
+          if (step.added) void mutate(`/api/achievements/pending?domain=${domain}`);
+        });
+        if (terminal.status !== "success" || !terminal.result) throw new Error(terminal.error ?? "扫描中断，请重试");
+        counts = terminal.result;
+      } else counts = (await res.json()) as ScanResult;
+      const { scanned, added, failed } = counts;
       setMessage(
         `扫描 ${scanned} 天,新增 ${added} 条候选${failed > 0 ? `,${failed} 天失败(可重试)` : ""}`,
       );

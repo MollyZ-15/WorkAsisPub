@@ -1,3 +1,5 @@
+import { structuredResponse, wantsStructuredStream } from "@/lib/agent/structured-response";
+import type { StructuredOptions } from "@/lib/agent/structured-consumer";
 import { VaultStore } from "@/lib/vault/store";
 import { vaultPath } from "@/lib/env";
 import {
@@ -63,19 +65,23 @@ export async function POST(request: Request) {
   // AI 补全:缺的字段才补,用户显式给的优先
   const needAi =
     b.author === undefined || b.year === undefined || b.cover === undefined;
-  const meta = needAi ? await completeBookMeta(title, store) : {};
+  async function save(options: StructuredOptions = {}) {
+    const meta = needAi ? await completeBookMeta(title, store, undefined, options) : {};
 
-  const input: BookInput = {
-    title,
-    author: (b.author as string | undefined) ?? meta.author,
-    year: (b.year as number | undefined) ?? meta.year,
-    cover: (b.cover as string | undefined) ?? meta.cover,
-    ...(b.status !== undefined ? { status: b.status as BookInput["status"] } : {}),
-    ...(b.rating !== undefined ? { rating: b.rating as number } : {}),
-    ...(typeof b.goal === "string" && b.goal.trim() !== ""
-      ? { goal: b.goal.trim() }
-      : {}),
-  };
-  const rel = await createBook(store, input);
-  return Response.json({ rel, items: await listBooks(store) });
+    const input: BookInput = {
+      title,
+      author: (b.author as string | undefined) ?? meta.author,
+      year: (b.year as number | undefined) ?? meta.year,
+      cover: (b.cover as string | undefined) ?? meta.cover,
+      ...(b.status !== undefined ? { status: b.status as BookInput["status"] } : {}),
+      ...(b.rating !== undefined ? { rating: b.rating as number } : {}),
+      ...(typeof b.goal === "string" && b.goal.trim() !== ""
+        ? { goal: b.goal.trim() }
+        : {}),
+    };
+    options.signal?.throwIfAborted();
+    const rel = await createBook(store, input);
+    return { rel, items: await listBooks(store) };
+  }
+  return wantsStructuredStream(request) ? structuredResponse(request, save, "未保存图书，请重试") : Response.json(await save());
 }

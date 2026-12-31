@@ -5,7 +5,7 @@ import { getAiEpoch, getAiEnabled } from "@/lib/settings/ai";
 import dayjs from "dayjs";
 import { copiesLongDiaryPassage, hasDiaryRelativeDay, reviewWritingRules } from "./writing";
 import { VaultStore, type CheckedWriteOptions } from "@/lib/vault/store";
-import { getGateway } from "@/lib/agent/gateway";
+import { getGateway, type NativeTurnProgress } from "@/lib/agent/gateway";
 import { loadPromptTemplate, renderPrompt } from "@/lib/agent/prompts";
 import { gatherReviewData, relForReviewId, reviewDates, reviewKindOf, type ReviewData } from "./data";
 import { fullWeekForFragment, reviewWeekDates, reviewWeekId } from "./period";
@@ -35,6 +35,7 @@ export type ReviewStatus = "none" | "draft" | "confirmed";
 
 interface ReviewStreamOptions {
   sdkScope?: SdkJobContext;
+  onProgress?: (progress: NativeTurnProgress) => void;
   canCommit?: () => boolean | Promise<boolean>;
   onlyIfMissing?: boolean;
   signal?: AbortSignal;
@@ -71,12 +72,12 @@ function stripSectionHeading(text: string, heading: string | undefined): string 
 }
 
 async function collectSection(
-  session: string, request: string, domain: Domain, { preview, signal, sdkScope }: ReviewStreamOptions, heading?: string
+  session: string, request: string, domain: Domain, { preview, signal, sdkScope, onProgress }: ReviewStreamOptions, heading?: string
 ): Promise<string> {
   let text = "";
   let previewStarted = false;
   signal?.throwIfAborted();
-  for await (const delta of getGateway().chat(session, request, domain, signal, sdkScope)) {
+  for await (const delta of getGateway().chat(session, request, domain, signal, { ...sdkScope, streamMode: "text", onProgress, cancelOnAbort: true })) {
     signal?.throwIfAborted();
     text += delta;
     // A split mock prefix must never stream the prompt back to the editor.
@@ -125,6 +126,7 @@ ${format}`;
     const revised = await collectSection(session, repair, domain, {
       signal: options.signal,
       sdkScope: options.sdkScope,
+      onProgress: options.onProgress,
       preview: invalid.length === 1 ? options.preview : undefined,
     }, heading);
     if (invalid.length === 1) replacements = [revised];
@@ -390,9 +392,9 @@ export async function persistConfirmedReview(
   return discardRevision(appDb, did);
 }
 
-/**
- * 流式产出确认建议(Markdown 原文 delta):5s 总预算,超时/失败静默收尾
- * (确认已落盘,建议可选)。产出完毕校验并落库,return 是否落库成功。
+/** Suggestions are optional; the confirmed review is already durable.
+ * The background worker has an independent budget. Only legacy synchronous clients
+ * retain their short compatibility budget. Raw structured output is never a new UI preview.
  */
 export async function* streamReviewSuggestion(
   store: VaultStore,
@@ -401,44 +403,46 @@ export async function* streamReviewSuggestion(
   content: string,
   revision: number,
   domain: Domain = "life",
-  canCommit?: () => boolean | Promise<boolean>
+  canCommit?: () => boolean | Promise<boolean>,
+  options: { signal?: AbortSignal; budgetMs?: number; throwOnError?: boolean } = {}
 ): AsyncGenerator<string, boolean> {
-  const prompt = renderPrompt(await loadPromptTemplate(store, "review-followup"), {
-    content,
-  });
-  const deadline = Date.now() + 5_000;
+  const prompt = renderPrompt(await loadPromptTemplate(store, "review-followup"), { content });
+  const controller = new AbortController();
+  const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
+  const timer = setTimeout(() => controller.abort(new Error("AI 建议生成超时")), options.budgetMs ?? 10 * 60_000);
+  const aborted = Promise.withResolvers<null>();
+  const onAbort = () => aborted.resolve(null);
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
   let raw = "";
-  const iterator = getGateway().chat(`review-followup:${draftId(domain, id)}`, prompt, domain)[Symbol.asyncIterator]();
+  const iterator = getGateway().chat(`review-followup:${draftId(domain, id)}`, prompt, domain, signal, {
+    streamMode: "structured", cancelOnAbort: true,
+  })[Symbol.asyncIterator]();
   try {
     for (;;) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let step: IteratorResult<string, void> | null;
-      try {
-        step = await Promise.race([
-          iterator.next(),
-          new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), remaining);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timer);
+      const step = await Promise.race([iterator.next(), aborted.promise]);
+      if (step === null || signal.aborted) {
+        if (options.throwOnError) throw signal.reason ?? new Error("AI 建议已停止");
+        return false;
       }
-      if (step === null) return false; // 超时:建议可选
       if (step.done) break;
       raw += step.value;
       yield step.value;
     }
-  } catch {
+    raw = raw.trim().replace(/^```(?:markdown|md|json)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
+    const suggestion = formatReviewSuggestion(raw, content);
+    if (signal.aborted || suggestion === null || canCommit && !(await canCommit()) || signal.aborted) return false;
+    return setReviewSuggestion(appDb, draftId(domain, id), revision, content.trim(), raw);
+  } catch (error) {
+    if (options.throwOnError) throw error;
     return false;
   } finally {
-    void iterator.return?.();
+    clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
+    // Cancellation must not block an already durable confirmation if a provider
+    // ignores abort. A late response has no path to the commit above.
+    void iterator.return?.().catch(() => {});
   }
-  raw = raw.trim().replace(/^```(?:markdown|md|json)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
-  const suggestion = formatReviewSuggestion(raw, content);
-  if (suggestion === null || canCommit && !(await canCommit())) return false;
-  return setReviewSuggestion(appDb, draftId(domain, id), revision, content.trim(), raw);
 }
 
 /** Manual confirmation needs neither a generated draft nor a working AI backend. */
@@ -451,7 +455,7 @@ export async function confirmReview(
 ): Promise<{ suggestion: string }> {
   const revision = await persistConfirmedReview(store, appDb, id, content, domain);
   let raw = "";
-  const gen = streamReviewSuggestion(store, appDb, id, content, revision, domain);
+  const gen = streamReviewSuggestion(store, appDb, id, content, revision, domain, undefined, { budgetMs: 5_000 });
   for (;;) {
     const step = await gen.next();
     if (step.done) {

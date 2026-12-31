@@ -12,7 +12,8 @@ import {
 } from "@/lib/review/generate";
 import { discardDraft, discardRevision, getDraft } from "@/lib/review/store";
 import { parseDomainFilter, type Domain } from "@/lib/mode";
-import { enqueueVaultJob, reviewJobPending } from "@/lib/vault/background-jobs";
+import { enqueueVaultJob, reviewJobPending, reviewJobStatus } from "@/lib/vault/background-jobs";
+import { activeReviewRun } from "@/lib/review/live-run";
 import { reviewSuggestionVersion } from "@/lib/review/background";
 
 /** 复盘不支持「跨域全貌」:缺省 life,all/非法值 400。 */
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   const status = await reviewStatus(store, appDb, id, domain);
   const revision = discardRevision(appDb, did(id));
   let generationPending = false;
-  if (status === "none" && revision === 0 && reviewDue(id) && process.env.REVIEW_AUTO !== "off") {
+  if (status === "none" && revision === 0 && reviewDue(id) && process.env.REVIEW_AUTO !== "off" && process.env.VAULT_MIRROR_MODE !== "1") {
     const job = { kind: "review-draft" as const, target: id, domain, version: String(revision) };
     try {
       enqueueVaultJob(appDb, store, job);
@@ -60,15 +61,20 @@ export async function GET(request: Request) {
 
   const draft = getDraft(appDb, did(id));
   const confirmed = status === "confirmed" ? await readConfirmed(store, id, domain) : null;
-  const suggestionPending = confirmed !== null && draft?.content === confirmed && reviewJobPending(appDb, store, {
+  const suggestionStatus = confirmed !== null && draft?.content === confirmed ? reviewJobStatus(appDb, store, {
     kind: "review-suggestion", target: id, domain, version: reviewSuggestionVersion(revision, confirmed, draft.updatedAt),
-  });
+  }) : undefined;
+  const suggestionPending = suggestionStatus === "queued" || suggestionStatus === "running";
+  const live = activeReviewRun(store, appDb, id, domain);
   return Response.json({
     id,
     kind,
     status,
-    generationPending,
+    generationPending: generationPending || live !== undefined,
+    generationRunId: live?.id,
+    generationRunOwner: live?.owner,
     suggestionPending,
+    suggestionStatus,
     draft: status === "draft" ? (draft?.content ?? null) : null,
     confirmed,
     draftUpdatedAt: draft?.updatedAt ?? null,

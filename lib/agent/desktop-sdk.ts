@@ -4,7 +4,7 @@ import { DesktopSdkClient } from "@/server/desktop-sdk/client.mjs";
 import { appDbPath } from "@/lib/env";
 import { getAiEnabled, getAiEpoch } from "@/lib/settings/ai";
 import { vaultContext } from "./vault-context";
-import type { AgentGateway, AgentTool } from "./gateway";
+import type { AgentGateway, AgentTool, AgentChatOptions } from "./gateway";
 import { credentialStorage } from "./sdk-credential-ipc";
 import type { Domain } from "@/lib/mode";
 
@@ -16,7 +16,7 @@ export interface SdkHistory {
 }
 export interface SdkJobContext { history: SdkHistory; root: string }
 type SdkClient = InstanceType<typeof DesktopSdkClient>;
-type Job = { scoped:boolean; client: SdkClient; generation: string; domain: Domain; fingerprint: string; history: string; controller: AbortController; };
+type Job = { scoped:boolean; writing?:boolean; active?:boolean; epoch?:number; client: SdkClient; generation: string; domain: Domain; fingerprint: string; history: string; controller: AbortController; };
 type State = {key?: string; model: string; jobs: Map<string, Job>; cancelled:Map<string,number>; supported:boolean; remembered:boolean; unreadable?:boolean; initialized?:Promise<void>;configuration?:Promise<void>; connectionVerified?:string};
 const shared = globalThis as typeof globalThis & { __workasisDesktopSDK?: State };
 const state = (): State => shared.__workasisDesktopSDK ??= { model: "deepseek-flash", jobs: new Map(),cancelled:new Map(),supported:false,remembered:false };
@@ -113,8 +113,13 @@ export class DesktopSdkGateway implements AgentGateway {
     const job = state().jobs.get(sessionId);
     if (job) { state().jobs.delete(sessionId); await job.client.close(); }
   }
-  async *chat(sessionId: string, message: string, domain: Domain = "life", signal?: AbortSignal, scope?: SdkJobContext): AsyncIterable<string> {
+  async *chat(sessionId: string, message: string, domain: Domain = "life", signal?: AbortSignal, options?: AgentChatOptions): AsyncIterable<string> {
     const db = appDbPath();
+    if ((options?.root === undefined) !== (options?.history === undefined) || options?.root === "") throw new Error("AI 任务数据范围不完整");
+    const scope = options?.root && options.history ? {root:options.root,history:options.history} : undefined;
+    const writing = options?.writingStream === true;
+    if (writing && (domain !== "work" || !sessionId.startsWith("writing-direct-") || !scope || scope.history.notes.length)) throw new Error("直接写作必须使用工作域冻结资料，不能调用历史工具");
+    const retained = !!scope || writing;
     for(const [id,at] of state().cancelled) if(Date.now()-at>10*60_000) state().cancelled.delete(id);
     if (state().cancelled.has(sessionId)||state().configuration) throw new Error("AI 任务已取消或正在切换配置");
     if (!getAiEnabled(db) || !key()) throw new Error("请在设置中心配置并开启桌面 AI");
@@ -127,38 +132,66 @@ export class DesktopSdkGateway implements AgentGateway {
     const history = scope?.history ?? {domain,from:"0000-01-01",to:"0000-01-01",notes:[]};
     const snapshot = createHash("sha256").update(JSON.stringify(history)).digest("hex");
     let job = state().jobs.get(sessionId);
+    if(job?.active)throw new Error("当前 AI 会话仍在生成，请等待本轮结束");
     const current = () => {
       const now = vaultContext(db);
       return now.ready && !now.switching && now.generation===context.generation &&
         !state().configuration && getAiEnabled(db) && getAiEpoch(db)===epoch && desktopSdkFingerprint()===fingerprint;
     };
     let timer: ReturnType<typeof setInterval> | undefined;
+    let completed=false;
     try {
       signal?.throwIfAborted();
       if (!current()) throw new Error("当前 AI 任务已失效");
-      if (job && (job.generation!==context.generation || job.domain!==domain || job.fingerprint!==fingerprint || job.history!==snapshot)) {
+      if (job && (!!job.writing!==writing || job.generation!==context.generation || job.epoch!==epoch || job.domain!==domain || job.fingerprint!==fingerprint || job.history!==snapshot)) {
         await this.closeSession(sessionId); throw new Error("AI 会话的数据范围已变化，请重新生成");
       }
       if (!job) {
         if (state().jobs.size>=4) throw new Error("桌面 AI 正忙，请等待当前任务完成");
-        job={scoped:!!scope,client:new DesktopSdkClient({key:key(),model:state().model,history,...(process.env.WORKASIS_SDK_SELFTEST === "1" ? {testPreload:path.resolve("tests/desktop-sdk/provider.cjs")} : {})}),generation:context.generation,domain,fingerprint,history:snapshot,controller};
+        job={scoped:retained,writing,epoch,client:new DesktopSdkClient({key:key(),model:state().model,history,writing,...(process.env.WORKASIS_SDK_SELFTEST === "1" ? {testPreload:path.resolve("tests/desktop-sdk/provider.cjs")} : {})}),generation:context.generation,domain,fingerprint,history:snapshot,controller};
         state().jobs.set(sessionId,job);
       }
-      const active = job;
+      const active = job;active.active=true;
       timer=setInterval(()=>{try{if (!current()) active.controller.abort();}catch{active.controller.abort();}},250);
       const turnSignal=signal?AbortSignal.any([signal,job.controller.signal]):job.controller.signal;
-      const result=await job.client.turn(message,turnSignal);
-      turnSignal.throwIfAborted();
-      if(!current()) throw new Error("AI 任务数据目录或配置已变化");
-      // Publish only a completed, correlated turn. No partial failed model text
-      // can be saved as an AI result.
-      yield result;
+      // A bounded private queue carries genuine deltas as they arrive, never
+      // slices a completed answer. Completion is still gated by the durable
+      // turn/end, immutable history and vault/config fences.
+      const queue: string[]=[];
+      let wake: (()=>void)|undefined;
+      let done=false;
+      let failure: unknown;
+      const notify=()=>{const w=wake;wake=undefined;w?.();};
+      const running=job.client.turn(message,turnSignal,{
+        onText(chunk){ queue.push(chunk);notify(); },
+        onProgress(progress){ if(!turnSignal.aborted&&current())options?.onProgress?.(progress); },
+      }).then(()=>{done=true;notify();},error=>{failure=error;done=true;notify();});
+      try {
+        for (;;) {
+          turnSignal.throwIfAborted();
+          if(!current()) throw new Error("AI 任务数据目录或配置已变化");
+          if(done&&failure) throw failure;
+          const chunk=queue.shift();
+          if(chunk!==undefined){yield chunk;continue;}
+          if(done)break;
+          await new Promise<void>(resolve=>{wake=resolve;});
+        }
+        await running;
+        turnSignal.throwIfAborted();
+        if(!current()) throw new Error("AI 任务数据目录或配置已变化");
+        completed=true;
+      } finally {
+        // Async iterator abandoned by consumer: terminate only our private
+        // process, not another user's session and never save a partial result.
+        if(!done){active.controller.abort();await running;}
+      }
     } catch (error) {
       await this.closeSession(sessionId).catch(()=>{});
       throw error;
     } finally {
       clearInterval(timer);
-      if (!scope) await this.closeSession(sessionId).catch(()=>{});
+      if(job)job.active=false;
+      if (!retained||!completed) await this.closeSession(sessionId).catch(()=>{});
     }
   }
 }

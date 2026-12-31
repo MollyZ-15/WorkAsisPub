@@ -13,8 +13,10 @@ AI 可选：设置中心 → 桌面 AI（DSH SDK）→ 配置 DeepSeek API Key �
 凭据默认仅在进程内保留。勾选「记住本机凭据」后使用 Windows DPAPI 加密保存，
 重启自动读取；可在设置显式清除。加密不可用时不会明文保存。
 也可由获准的 WorkAsis 专用启动环境变量 WORKASIS_DEEPSEEK_API_KEY 提供。
-开启后今日鼓励与手动复盘会把本次所需资料发送至 DeepSeek 官方模型，
+开启后今日鼓励、复盘、绩效、报奖等 AI 操作会把本次所需资料发送至 DeepSeek 官方模型，
 仅在公司许可时使用；不嵌入 DSH 网页，不运行 Shell，复盘历史工具仅查本次范围。
+工作版时光轴可新建绩效、报奖，按时间与工作目标选择资料。
+AI 正文增量展示，核验通过才可确认归档。也可不启用 AI，使用本地模板手动撰写。
 数据默认保存在 %LOCALAPPDATA%\WorkAsisPub\：
   vault\       Markdown 笔记和任务
   data\app.db  应用数据库

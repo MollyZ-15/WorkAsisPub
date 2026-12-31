@@ -1,3 +1,4 @@
+import { collectStructured, type StructuredOptions } from "@/lib/agent/structured-consumer";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { VaultStore } from "@/lib/vault/store";
@@ -22,7 +23,7 @@ function serial<T>(store: VaultStore, job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export async function ask(prompt: string, gateway?: AgentGateway) {
+export async function ask(prompt: string, gateway?: AgentGateway, options: StructuredOptions = {}) {
   if (!gateway && (process.env.AGENT_BACKEND ?? "mock") === "mock") throw new Error("尚未接入真实 AI；资料已保存，接入 AI 后可重试");
   if (!gateway && process.env.AGENT_BACKEND !== "desktop-sdk") {
     const { ensureAIRuntime } = await import("@/lib/agent/ai-runtime");
@@ -31,11 +32,7 @@ export async function ask(prompt: string, gateway?: AgentGateway) {
       throw new Error("AI 运行时尚未就绪，资料已保存，请稍后重试");
     }
   }
-  let text = "";
-  for await (const delta of (gateway ?? getGateway()).chat(`wiki:${randomUUID()}`, prompt, "work")) {
-    text += delta;
-    if (text.length > 250_000) throw new Error("AI 输出超过限制，未保存");
-  }
+  const text = await collectStructured(gateway ?? getGateway(), `wiki:${randomUUID()}`, prompt, "work", options, 250_000);
   if (!text.trim() || /^mock\s*回复/.test(text)) throw new Error("AI 没有返回有效结果");
   return text.trim();
 }
@@ -44,15 +41,15 @@ async function rules(store: VaultStore) {
   const agents = await store.readFile("Work/AGENTS.md");
   const schema = await store.readFile("Work/schema.md");
   if (!agents || !schema) throw new Error("工作知识库规则缺失，请重新打开 Work 页面");
-  if (/Ingest produces proposals; nothing is committed/.test(agents)) throw new Error("现有 Work/AGENTS.md 仍使用旧审批规则，请在 Ignis 中更新为 AI 直接维护 Wiki 后重试");
+  if (/Ingest produces proposals; nothing is committed/.test(agents)) throw new Error("现有 Work/AGENTS.md 仍使用旧审批规则，请在 Obsidian 或本地编辑器中更新为 AI 直接维护 Wiki 后重试");
   return `${agents}\n\n${schema}`;
 }
 
 type IngestResult = { summary: string; primary: string; pages: string[] };
-export function ingest(store: VaultStore, sourceRel: string, gateway?: AgentGateway): Promise<IngestResult>;
+export function ingest(store: VaultStore, sourceRel: string, gateway?: AgentGateway, background?: undefined, options?: StructuredOptions): Promise<IngestResult>;
 export function ingest(store: VaultStore, sourceRel: string, gateway: AgentGateway | undefined, background: { expectedVersion: string; canCommit: () => boolean }): Promise<IngestResult | undefined>;
 export function ingest(store: VaultStore, sourceRel: string, gateway?: AgentGateway,
-  background?: { expectedVersion: string; canCommit: () => boolean }) {
+  background?: { expectedVersion: string; canCommit: () => boolean }, options: StructuredOptions = {}) {
   return serial(store, async () => {
     await safePath(store, sourceRel);
     if (!sourceRel.startsWith(`${RAW}/`) || !sourceRel.endsWith(".md")) throw new Error("请选择一篇原始 Markdown 资料");
@@ -70,7 +67,7 @@ export function ingest(store: VaultStore, sourceRel: string, gateway?: AgentGate
     const template = await loadPromptTemplate(store, "wiki-ingest");
     const payload = JSON.stringify({ sourceRel, source, previousPages: receipt?.pages ?? [], wiki: context });
     const prompt = `${await rules(store)}\n\n${renderPrompt(template, { payload })}`;
-    const response = await ask(prompt, gateway);
+    const response = await ask(prompt, gateway, options);
     const parsed = output.parse(JSON.parse(response.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "")));
     if (!parsed.pages.some(p => p.rel === parsed.primary) || parsed.primary.startsWith(`${WIKI}/来源/`))
       throw new Error("AI 缺少主要主题文档，未提交");
@@ -139,12 +136,12 @@ export function ingest(store: VaultStore, sourceRel: string, gateway?: AgentGate
   });
 }
 
-export function lintWiki(store: VaultStore, gateway?: AgentGateway) {
+export function lintWiki(store: VaultStore, gateway?: AgentGateway, options: StructuredOptions = {}) {
   return serial(store, async () => {
     const context = await snapshot(store, true);
     if (!Object.keys(context).length) throw new Error("尚无资料可巡检");
     const template = await loadPromptTemplate(store, "wiki-lint");
-    const report = await ask(`${await rules(store)}\n\n${renderPrompt(template, { payload: JSON.stringify(context) })}`, gateway);
+    const report = await ask(`${await rules(store)}\n\n${renderPrompt(template, { payload: JSON.stringify(context) })}`, gateway, options);
     await appendLog(store, "lint", "知识库巡检", report);
     return report;
   });

@@ -72,7 +72,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   // Chromium controls, then verify the file and the confirmed reset readback.
   const templateRoot = path.join(dataRoot,'vault');
   const templates=await api('/api/settings/templates');
-  assert.equal(templates.items.length,18);
+  assert.equal(templates.items.length,20);
   assert.ok(templates.items.every(item=>item.exists&&fs.existsSync(path.join(templateRoot,item.rel))));
   assert.ok(fs.readFileSync(path.join(templateRoot,'AGENTS.md'),'utf8').includes('# WorkAsis 数据仓库规则'));
   for(const dir of ['绩效','各种获奖']) assert.ok(fs.statSync(path.join(templateRoot,'Work',dir)).isDirectory());
@@ -96,7 +96,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   await waitFor(win,'document.body.innerText.includes("已恢复默认")','Template reset feedback missing');
   assert.equal(fs.readFileSync(path.join(templateRoot,item.rel),'utf8'),item.content);
   assert.equal((await api('/api/settings/ai')).enabled,false);
-  console.log('PASS: 18 local templates initialized, Chinese vault rules and empty work folders, actual editor save and confirmed reset, no AI enabled');
+  console.log('PASS: 20 local templates initialized, Chinese vault rules and empty work folders, actual editor save and confirmed reset, no AI enabled');
 
   // Exercise the real authorization link, not an API-only assertion.
   await settingsTab('extensions');
@@ -223,6 +223,7 @@ async function smoke({ win, dataRoot, startBackend, stopBackend, backend }) {
   assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,null);
   await api('/api/settings/vault','PUT',{path:customVault});
   assert.equal((await api('/api/review?id=2026-12&domain=life')).draft,savedDraft);
+  await require('./fusion-smoke.cjs').fusionSmoke({win,waitFor,api});
   await win.loadURL(ORIGIN+'/work/settings');
   await settingsTab('ai');
   await action('disable');await feedback('AI 已关闭，正在执行');

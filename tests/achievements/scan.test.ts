@@ -6,6 +6,7 @@ import dayjs from "dayjs";
 import { VaultStore } from "@/lib/vault/store";
 import { DailyNotes } from "@/lib/vault/daily";
 import { POST as scanPOST } from "@/app/api/achievements/pending/scan/route";
+import { readStreamEvents } from "@/lib/agent/stream-events";
 import { listPending } from "@/lib/achievements/pending";
 
 // AI 网关 mock:按调用次数生成不同标题,可切到抛错模式。
@@ -114,4 +115,25 @@ describe("POST /api/achievements/pending/scan", () => {
     await noteOn(0, "跑完 5 公里");
     expect(await (await scanPOST(scanReq())).json()).toEqual({ scanned: 0, added: 0, failed: 0 });
   });
+});
+
+
+it("achievement scan streams per-day states and only a validated terminal result", async () => {
+  await noteOn(0, "合成测试小记");
+  const response = await scanPOST(new Request("http://test/api/achievements/pending/scan", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify({days:2}),
+  }));
+  const events: unknown[] = [];
+  const terminal = await readStreamEvents(response, event => events.push(event));
+  expect(terminal).toEqual({type:"terminal",status:"success",result:{scanned:1,added:1,failed:0}});
+  expect(events).toEqual([
+    expect.objectContaining({type:"progress",progress:expect.objectContaining({status:"running",completed:0})}),
+    expect.objectContaining({type:"progress",progress:expect.objectContaining({status:"processed",completed:1,added:1})}),
+    expect.objectContaining({type:"progress",progress:expect.objectContaining({status:"running",completed:1})}),
+    expect.objectContaining({type:"progress",progress:expect.objectContaining({status:"skipped",completed:2})}),
+    terminal,
+  ]);
+  expect(JSON.stringify(events)).not.toContain("合成测试小记");
 });

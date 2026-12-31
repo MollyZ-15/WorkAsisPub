@@ -13,13 +13,16 @@ import ReviewEditor from "@/components/review/ReviewEditor";
 import WeekEvents from "./WeekEvents";
 import MusingEditor from "./MusingEditor";
 import InlineNameInput from "./InlineNameInput";
-import { fullWeekForFragment, relForReviewId, reviewArchiveMonth, reviewPeriodId, reviewWeekDates, reviewWeekId } from "@/lib/review/period";
-import { compareArchiveEntries } from "./archive-sort";
+import { fullWeekForFragment, relForReviewId, reviewPeriodId, reviewWeekDates, reviewWeekId } from "@/lib/review/period";
+import { compareArchiveEntries, displayArchiveMonth } from "./archive-sort";
 import { buildMusingTree, type MusingTreeNode } from "./musing-tree";
 import { taskbookDayHref } from "@/lib/taskbook/context";
 import { modeFromPathname, modePath } from "@/lib/mode";
 import { editorUrl, openIgnis } from "@/lib/work/learning/editor";
 import { obsidianUriForVault, type ObsidianVaultName } from "@/lib/settings/obsidian-uri";
+import PerformanceWorkspace from "@/components/work/PerformanceWorkspace";
+import type { WritingMode } from "@/lib/performance/schema";
+import type { WritingDocument } from "@/lib/performance/history";
 import type { EditorControl } from "./EditorBridge";
 
 /** 日记文件的 vault 相对路径(与 lib/vault/daily.ts 的 dailyRel 同规则;lib/vault/daily 是服务端模块,客户端不能直接引)。 */
@@ -28,16 +31,25 @@ function diaryRel(date: string): string {
 }
 
 type RecordKey = { kind: Kind; id: string; edit?: boolean };
-type Kind = "diary" | "week" | "month" | "year" | "musing";
+type Kind = "diary" | "week" | "month" | "year" | "musing" | WritingMode;
+const isWritingKind = (kind: Kind): kind is WritingMode => kind === "performance" || kind === "award";
 const labels = {
   diary: "日记",
   week: "周复盘",
   month: "月复盘",
   year: "年复盘",
   musing: "随想",
+  performance: "绩效", award: "获奖",
 };
 const button =
   "rounded-full bg-[var(--muted)] px-4 py-2 text-xs font-semibold disabled:opacity-40";
+const workFilters: [string,string][] = [["all","全部"],["review","复盘"],["performance","绩效"],["award","获奖"]];
+const lifeFilters: [string, string][] = [
+  ["all", "全部"],
+  ["diary", "日记"],
+  ["review", "复盘"],
+  ["musing", "随想"],
+];
 const fetcher = async (url: string) => {
   const response = await fetch(url);
   if (!response.ok) throw new Error("历史加载失败，请刷新重试。");
@@ -47,14 +59,14 @@ const fetcher = async (url: string) => {
 /** 随想树的右键菜单:dir 是新建落点(空 = Notes 根);file 存在表示右键的是文章。 */
 type MusingMenu = { dir: string; file?: string; x: number; y: number; trigger?: HTMLElement };
 type MusingCreation = { kind: "note" | "folder"; dir: string };
-function period(kind: Exclude<Kind, "musing">, date: string): RecordKey {
+function period(kind: Exclude<Kind, "musing" | WritingMode>, date: string): RecordKey {
   return {
     kind,
     id: kind === "diary" ? date : reviewPeriodId(kind, date),
   };
 }
 function anchor(record: RecordKey) {
-  if (record.kind === "musing") return null;
+  if (record.kind === "musing" || isWritingKind(record.kind)) return null;
   return record.kind === "week"
     ? reviewWeekDates(record.id)[0]
     : record.kind === "year"
@@ -64,6 +76,7 @@ function anchor(record: RecordKey) {
         : record.id;
 }
 function title(record: RecordKey) {
+  if (isWritingKind(record.kind)) return record.id.startsWith("draft:") ? `新建${record.kind === "performance" ? "绩效" : "报奖"}` : record.id.split("/").at(-1)!.replace(/\.(md|txt)$/i, "");
   if (record.kind === "musing") return record.id.split("/").at(-1)!.replace(/\.md$/, "");
   if (record.kind === "week") {
     const days = reviewWeekDates(record.id);
@@ -78,30 +91,25 @@ function title(record: RecordKey) {
   );
 }
 
-const typeFilters: [string, string][] = [
-  ["all", "全部"],
-  ["diary", "日记"],
-  ["review", "复盘"],
-  ["musing", "随想"],
-];
-
 export default function Timeline({
   initialDate,
   initialId,
   initialNote,
+  initialWriting,
   initialEdit = false,
 }: {
   initialDate: string;
   initialId?: string;
   /** 随想的 vault 相对路径(Notes/...),仅生活域。 */
   initialNote?: string;
+  initialWriting?: WritingMode;
   initialEdit?: boolean;
 }) {
   /** 本组件同时服务 /timeline 与 /work/timeline:work 域只有复盘,没有日记(work-life-parity D3)。 */
   const mode = modeFromPathname(usePathname());
   const isWork = mode === "work";
   const [selected, setSelected] = useState<RecordKey>(() =>
-    initialNote && !isWork
+    initialWriting && isWork ? { kind: initialWriting, id: "draft:0" } : initialNote && !isWork
       ? { kind: "musing", id: initialNote, edit: initialEdit }
       : initialId
         ? {
@@ -118,7 +126,11 @@ export default function Timeline({
           : { kind: "diary" as const, id: initialDate, edit: initialEdit },
   );
   const completeWeek = selected.kind === "week" ? fullWeekForFragment(selected.id) : null;
-  const selectedArchiveMonth = reviewArchiveMonth(selected.id);
+  const selectedArchiveMonth = isWritingKind(selected.kind) || selected.kind === "musing" ? initialDate.slice(0,7) : displayArchiveMonth(selected.kind, selected.id);
+  const typeFilters = isWork ? workFilters : lifeFilters;
+  const [focusWriting,setFocusWriting] = useState(false);
+  const writingSerial = useRef(0);
+  const writing = useSWR<{documents:WritingDocument[]}>(isWork ? "/api/work/performance?history=1" : null, fetcher);
   const [documentMenu, setDocumentMenu] = useState<DocumentMenuTarget | null>(null);
   const [filter, setFilter] = useState("all");
   const showMusings = !isWork && filter === "musing";
@@ -178,7 +190,7 @@ export default function Timeline({
 
   const select = (next: RecordKey) => {
     const date = anchor(next);
-    if (next.kind !== "musing" && (!date || date < "1900-01-01" || date > "2100-12-31")) return;
+    if (next.kind !== "musing" && !isWritingKind(next.kind) && (!date || date < "1900-01-01" || date > "2100-12-31")) return;
     if (busy || control.current?.busy || creatingMusing.current) return;
     if (next.kind === selected.kind && next.id === selected.id) {
       if (next.edit) control.current?.startEdit();
@@ -186,10 +198,15 @@ export default function Timeline({
       if (archiveToggle.current?.getClientRects().length && archiveOpen) archiveToggle.current.focus();
       return;
     }
-    if (!control.current?.canLeave()) return;
+    if (control.current && !control.current.canLeave()) return;
     setArchiveOpen(false);
     if (archiveToggle.current?.getClientRects().length && archiveOpen) archiveToggle.current.focus();
     setDateOpen(false);
+    setFocusWriting(false);
+    if (!isWritingKind(next.kind) && next.kind !== "musing") {
+      const month = displayArchiveMonth(next.kind, next.id);
+      setFolds(old => ({ ...old, [month.slice(0, 4)]: true, [month]: true }));
+    }
     setSelected(next);
   };
 
@@ -272,10 +289,11 @@ export default function Timeline({
           ? item.kind === "diary"
           : filter === "review"
             ? item.kind !== "diary"
-            : true),
+            : false),
     )
     .filter(item => !archiveKeyword || [item.id, title(item), item.excerpt].some(value => value.toLocaleLowerCase().includes(archiveKeyword)))
     .sort(compareArchiveEntries);
+  const writingItems = (writing.data?.documents ?? []).filter(item => (filter === "all" || filter === item.mode) && (!archiveKeyword || [item.title,item.folder,item.excerpt].some(value=>value.toLocaleLowerCase().includes(archiveKeyword))));
   const musingItems = (musings.data?.items ?? []).filter(item => !archiveKeyword ||
     [item.title, item.excerpt, item.topic].some(value => value.toLocaleLowerCase().includes(archiveKeyword)));
   const entry = (item: (typeof items)[number]) => (
@@ -301,8 +319,18 @@ export default function Timeline({
     </button>
   );
   const today = () => dayjs().format("YYYY-MM-DD");
-  const shortcut = (kind: Kind) =>
+  const shortcut = (kind: "diary"|"week"|"month"|"year") =>
     select({ ...period(kind as "diary" | "week" | "month" | "year", today()), edit: true });
+  const newWriting = (kind: WritingMode) => select({kind,id:`draft:${++writingSerial.current}`});
+  const newMusing = () => {
+    if (busy || control.current?.busy) return;
+    setFilter("musing"); setArchiveOpen(true); setMusingCreation({kind:"note",dir:""});
+  };
+  const renderWritingFolder = (docs: WritingDocument[], folder=""): React.ReactNode => {
+    const direct = docs.filter(d=>d.folder===folder);
+    const childNames = [...new Set(docs.filter(d=>d.folder.startsWith(folder ? folder+"/" : "") && d.folder!==folder).map(d=>d.folder.slice(folder ? folder.length+1 : 0).split("/")[0]))];
+    return <>{direct.map(d=><button key={d.rel} type="button" disabled={busy} onClick={()=>select({kind:d.mode,id:d.rel})} onContextMenu={event=>openDocumentMenu(event,{kind:d.mode,id:d.rel})} aria-current={selected.id===d.rel?"true":undefined} className="mt-1 block w-full break-words rounded-lg border border-[var(--border)] px-3 py-2 text-left text-xs aria-[current=true]:border-[var(--primary)] aria-[current=true]:bg-[var(--muted)] disabled:opacity-40">{d.title}</button>)}{childNames.map(name=>{const child=folder?folder+"/"+name:name; return <details key={child} open className="ml-2 mt-2"><summary className="cursor-pointer break-words text-xs font-semibold text-[var(--muted-foreground)]">{name}</summary>{renderWritingFolder(docs,child)}</details>})}</>;
+  };
   const externalVaultUrl = ignis
     ? editorUrl(ignis)
     : obsidianUriForVault(vaultName.data);
@@ -311,8 +339,9 @@ export default function Timeline({
     if (ignis) return editorUrl(ignis, rel);
     return obsidianUriForVault(vaultName.data, rel);
   };
-  const recordRel = (record: RecordKey) => record.kind === "musing" ? record.id : record.kind === "diary" ? diaryRel(record.id) : relForReviewId(record.id, mode);
+  const recordRel = (record: RecordKey) => record.kind === "musing" || isWritingKind(record.kind) ? record.id : record.kind === "diary" ? diaryRel(record.id) : relForReviewId(record.id, mode);
   const openDocumentMenu = (event: React.MouseEvent, record: RecordKey) => {
+    if (record.id.startsWith("draft:")) return;
     event.preventDefault(); event.stopPropagation();
     setMusingMenu(null);
     setDocumentMenu({ x: event.clientX, y: event.clientY, directory: "", file: recordRel(record) });
@@ -321,11 +350,12 @@ export default function Timeline({
     (diary.data?.items ?? []).some(item => diaryRel(item.date) === rel)
     || (reviews.data?.items ?? []).some(item => relForReviewId(item.id, mode) === rel)
     || (musings.data?.items ?? []).some(item => item.rel === rel)
+    || (writing.data?.documents ?? []).some(item=>item.rel===rel)
   );
   const documentUrl = (rel?: string) => !savedDocument(rel) ? null : ignis ? editorUrl(ignis, rel)
     : obsidianUriForVault(vaultName.data, rel);
   const shift = (direction: -1 | 1) => {
-    if (selected.kind === "musing") return;
+    if (selected.kind === "musing" || isWritingKind(selected.kind)) return;
     const date =
       selected.kind === "week"
         ? dayjs(
@@ -456,12 +486,12 @@ export default function Timeline({
 
   return (
     // Match the main shell's desktop top/bottom padding (1.75rem + 2rem).
-    <div className="flex min-h-0 w-full flex-col md:h-[calc(100dvh-3.75rem)]">
-      <header className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 md:mb-4 md:gap-3">
+    <div className="flex min-h-0 w-full flex-col h-[calc(100dvh-7.5rem)] md:h-[calc(100dvh-3.75rem)]">
+      {!focusWriting && <header className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 md:mb-4 md:gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold">时光轴</h1>
           <p className="mt-2 hidden text-xs text-[var(--muted-foreground)] md:block">
-            {isWork ? "复盘每个工作周、月、年。" : "写下今天，也回望走过的日子。"}
+            {isWork ? "复盘工作历程，沉淀绩效与获奖。" : "写下今天，也回望走过的日子。"}
           </p>
         </div>
         <div className="flex items-center gap-1 md:gap-2">
@@ -472,17 +502,9 @@ export default function Timeline({
             className={`${button} !bg-[var(--primary)] text-white`}
             onClick={() => shortcut("diary")}
           >
-            写今天
+            ＋ 日记
           </button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            className={`${button} hidden md:block`}
-            onClick={() => shortcut("week")}
-          >
-            本周复盘
-          </button>
           <details
             className="relative"
             onKeyDown={(event) => {
@@ -501,16 +523,16 @@ export default function Timeline({
             }}
           >
             <summary
-              aria-label="更多当前周期复盘"
+              aria-label="新建复盘"
               className={`${button} cursor-pointer`}
             >
-              更多
+              ＋ 复盘 ▾
             </summary>
             <div className="absolute right-0 z-10 mt-2 grid w-36 gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-lg">
               <button
                 type="button"
                 disabled={busy}
-                className={`${button} md:hidden`}
+                className={button}
                 onClick={() => shortcut("week")}
               >
                 本周复盘
@@ -533,9 +555,13 @@ export default function Timeline({
               </button>
             </div>
           </details>
+          {isWork ? <>
+            <button type="button" disabled={busy} className={button} onClick={()=>newWriting("performance")}>＋ 绩效</button>
+            <button type="button" disabled={busy} className={button} onClick={()=>newWriting("award")}>＋ 报奖</button>
+          </> : <button type="button" disabled={busy} className={button} onClick={newMusing}>＋ 随想</button>}
         </div>
-      </header>
-      <button
+      </header>}
+      {!focusWriting && <button
         ref={archiveToggle}
         type="button"
         aria-expanded={archiveOpen}
@@ -546,25 +572,38 @@ export default function Timeline({
         <span className="shrink-0 font-semibold">历史存档</span>
         <span className="min-w-0 flex-1 truncate text-[var(--muted-foreground)]">{title(selected)} · {labels[selected.kind]}</span>
         <span aria-hidden="true">{archiveOpen ? "▴" : "▾"}</span>
-      </button>
-      {!isWork && (
-        <div aria-label="存档类型筛选" className="mb-3 flex shrink-0 flex-wrap gap-1 md:hidden">
-          {typeFilters.map(([value,label]) => (
-            <button key={value} type="button" aria-pressed={filter===value} onClick={()=>{setFilter(value);setArchiveOpen(true);}} className={`${button} !px-3 whitespace-nowrap aria-pressed:!bg-[var(--primary)] aria-pressed:text-white`}>{label}</button>
+      </button>}
+      {!focusWriting && (
+        <div
+          aria-label="存档类型筛选"
+          className="mb-3 flex shrink-0 flex-wrap gap-1 md:hidden"
+        >
+          {typeFilters.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => {
+                setFilter(value);
+                setArchiveOpen(true);
+              }}
+              className={`${button} !px-3 whitespace-nowrap aria-pressed:!bg-[var(--primary)] aria-pressed:text-white`}
+            >
+              {label}
+            </button>
           ))}
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col items-stretch gap-4 md:flex-row">
-        <aside
+        {!focusWriting && <aside
           id="timeline-history"
           aria-label="历史存档"
-          className={`${archiveOpen ? "flex" : "hidden"} min-h-0 flex-col rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 max-md:max-h-[60dvh] md:flex md:h-full md:w-64 md:flex-none md:p-4`}
+          className={`${archiveOpen ? "flex" : "hidden"} min-h-0 flex-col rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 max-md:max-h-[40dvh] md:flex md:h-full md:w-64 md:flex-none md:p-4`}
         >
           <h2 className="mb-3 text-xs font-semibold text-[var(--muted-foreground)]">
             历史存档
           </h2>
           <div className="mb-3"><CollectionSearch label="搜索存档" value={archiveQuery} onChange={setArchiveQuery} /></div>
-          {!isWork && (
           <div
             aria-label="存档类型筛选"
             className="mb-4 flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] pb-4 max-md:hidden"
@@ -581,9 +620,8 @@ export default function Timeline({
               </button>
             ))}
           </div>
-          )}
           <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-md:max-h-[45dvh]"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-md:max-h-[30dvh]"
             onContextMenu={showMusings ? (event) => openMusingMenu(event, "") : undefined}
           >
           {showMusings ? (
@@ -629,14 +667,14 @@ export default function Timeline({
             </p>
           )}
           {((!isWork && !diary.data && !diary.error) || (!reviews.data && !reviews.error)) && <p role="status" className="text-xs">加载中…</p>}
-          {(isWork || diary.data) && reviews.data && !items.length && (
+          {(isWork || diary.data) && reviews.data && !items.length && !writingItems.length && (!isWork || writing.data) && (
             <p className="text-xs text-[var(--muted-foreground)]">
               {archiveKeyword ? "没有匹配的存档。" : "暂无此类存档。"}
             </p>
           )}
-          {archiveKeyword ? items.map(entry) : [...new Set(items.map((item) => reviewArchiveMonth(item.id).slice(0, 4)))].map(
+          {archiveKeyword ? items.map(entry) : [...new Set(items.map((item) => displayArchiveMonth(item.kind, item.id).slice(0, 4)))].map(
             (year) => {
-              const entries = items.filter((item) => reviewArchiveMonth(item.id).startsWith(year));
+              const entries = items.filter((item) => displayArchiveMonth(item.kind, item.id).startsWith(year));
               return (
                 <details
                   key={year}
@@ -657,7 +695,7 @@ export default function Timeline({
                     ...new Set(
                       entries
                         .filter((item) => item.kind !== "year")
-                        .map((item) => reviewArchiveMonth(item.id)),
+                        .map((item) => displayArchiveMonth(item.kind, item.id)),
                     ),
                   ].map((month) => (
                     <details
@@ -677,7 +715,7 @@ export default function Timeline({
                       {entries
                         .filter(
                           (item) =>
-                            item.kind !== "year" && reviewArchiveMonth(item.id) === month,
+                            item.kind !== "year" && displayArchiveMonth(item.kind, item.id) === month,
                         )
                         .map(entry)}
                     </details>
@@ -686,6 +724,11 @@ export default function Timeline({
               );
             },
           )}
+          {isWork && (filter === "all" || isWritingKind(filter as Kind)) && <>
+            {writing.error && <p role="alert" className="text-xs text-red-600">绩效与获奖存档加载失败。 <button type="button" onClick={()=>void writing.mutate()} className="underline">重试</button></p>}
+            {!writing.data && !writing.error && <p role="status" className="text-xs">加载工作资料…</p>}
+            {(["performance","award"] as const).filter(m=>filter==="all" || filter===m).map(m=><details key={m} open className="mb-3"><summary className="cursor-pointer py-1 text-sm font-bold">{labels[m]}</summary>{renderWritingFolder(writingItems.filter(d=>d.mode===m))}</details>)}
+          </>}
           </>
           )}
           </div>
@@ -702,7 +745,7 @@ export default function Timeline({
               </a>
             </div>
           )}
-        </aside>
+        </aside>}
         {documentMenu && <DocumentContextMenu target={documentMenu} href={documentUrl(documentMenu.file)} ignis={!!ignis} onClose={() => setDocumentMenu(null)} />}
         {musingMenu && (
           <div
@@ -751,12 +794,12 @@ export default function Timeline({
         )}
         <article
           inert={openingMusing}
-          aria-label={selected.kind === "musing" ? "随想" : "日记与复盘"}
-          className="min-h-0 min-w-0 flex-1 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 md:overflow-y-auto md:overscroll-contain md:p-5"
+          aria-label={isWritingKind(selected.kind) ? labels[selected.kind] : selected.kind === "musing" ? "随想" : "日记与复盘"}
+          className="min-h-0 min-w-0 flex-1 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 overflow-y-auto overscroll-contain md:overflow-y-auto md:p-5"
         >
-          <header className="mb-3 border-b border-[var(--border)] pb-3">
+          {!focusWriting && <header className="mb-3 border-b border-[var(--border)] pb-3">
             <div className="flex items-center gap-1 text-xs">
-              {selected.kind === "musing" ? (
+              {selected.kind === "musing" || isWritingKind(selected.kind) ? (
                 <h2 className="min-w-0 flex-1 truncate py-2 text-sm font-semibold" onContextMenu={event => openDocumentMenu(event, selected)}>{title(selected)}</h2>
               ) : <>
               <button type="button" aria-label="上一期" disabled={busy} className="shrink-0 rounded-lg px-1.5 py-2 disabled:opacity-40" onClick={() => shift(-1)}>&lt;</button>
@@ -816,7 +859,7 @@ export default function Timeline({
                 />
             </div>
             {completeWeek && <button type="button" disabled={busy} className="text-xs text-[var(--primary)] underline" onClick={() => select({ kind: "week", id: completeWeek })}>查看完整周复盘</button>}
-            {selected.kind !== "year" && selected.kind !== "musing" && (
+            {selected.kind !== "year" && selected.kind !== "musing" && !isWritingKind(selected.kind) && (
               <div className="mt-1 text-right">
                 <Link
                   href={
@@ -838,8 +881,10 @@ export default function Timeline({
                 </Link>
               </div>
             )}
-          </header>
-          {selected.kind === "diary" ? (
+          </header>}
+          {isWritingKind(selected.kind) ? (
+            <PerformanceWorkspace key={`${selected.kind}:${selected.id}`} mode={selected.kind} today={today()} documentRel={selected.id.startsWith("draft:")?undefined:selected.id} control={control} onBusyChange={setBusy} focused={focusWriting} onFocus={()=>setFocusWriting(v=>!v)} onSaved={rel=>{void writing.mutate();setSelected({kind:selected.kind as WritingMode,id:rel});}} />
+          ) : selected.kind === "diary" ? (
             <DiaryArchive
               key={`diary:${selected.id}`}
               initialDate={selected.id}

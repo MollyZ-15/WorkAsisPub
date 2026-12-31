@@ -1,5 +1,6 @@
 "use client";
 
+import { readStreamEvents, type StreamActivity } from "@/lib/agent/stream-events";
 import { useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import type { Book, BookInput, BookPatch, BookStatus } from "@/lib/library/library";
@@ -39,13 +40,17 @@ export function useBooks() {
     fetcher
   );
 
-  const add = async (payload: AddBookPayload) => {
+  const add = async (payload: AddBookPayload, onActivity?: (activity: StreamActivity) => void) => {
     const res = await fetch("/api/library", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(onActivity ? { accept: "text/event-stream" } : {}) },
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw await errorOf(res, "保存失败");
+    if (res.headers.get("content-type")?.includes("text/event-stream")) {
+      const terminal = await readStreamEvents(res, event => { if (event.type === "activity") onActivity?.(event.activity); });
+      if (terminal.status !== "success") throw new Error(terminal.error ?? "未保存图书，请重试");
+    }
     await mutate();
   };
 

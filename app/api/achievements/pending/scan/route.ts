@@ -3,6 +3,10 @@ import { VaultStore } from "@/lib/vault/store";
 import { appDbPath, vaultPath } from "@/lib/env";
 import { extractDateIfChanged } from "@/lib/achievements/extract";
 
+import { structuredResponse, wantsStructuredStream } from "@/lib/agent/structured-response";
+import type { StructuredOptions } from "@/lib/agent/structured-consumer";
+
+type ScanProgress = { date: string; completed: number; total: number; status: "running" | "processed" | "skipped" | "failed"; added?: number };
 const DEFAULT_SCAN_DAYS = 30;
 const MAX_SCAN_DAYS = 90;
 
@@ -27,21 +31,33 @@ export async function POST(request: Request) {
   }
   const store = new VaultStore(vaultPath());
   const appDb = appDbPath();
-  let scanned = 0;
-  let added = 0;
-  let failed = 0;
-  const today = dayjs();
-  for (let i = 0; i < days; i++) {
-    const date = today.subtract(i, "day").format("YYYY-MM-DD");
-    try {
-      const outcome = await extractDateIfChanged(store, appDb, date);
-      if (outcome.kind === "extracted") {
-        scanned++;
-        added += outcome.added;
+  async function scan(options: StructuredOptions = {}, report: (p: ScanProgress) => void = () => {}) {
+    let scanned = 0, added = 0, failed = 0;
+    const today = dayjs();
+    for (let i = 0; i < days; i++) {
+      options.signal?.throwIfAborted();
+      const date = today.subtract(i, "day").format("YYYY-MM-DD");
+      report({ date, completed: i, total: days, status: "running" });
+      try {
+        const outcome = await extractDateIfChanged(store, appDb, date, undefined, options);
+        if (outcome.kind === "extracted") {
+          scanned++;
+          added += outcome.added;
+          report({ date, completed: i + 1, total: days, status: "processed", added: outcome.added });
+        } else {
+          report({ date, completed: i + 1, total: days, status: "skipped" });
+        }
+      } catch {
+        options.signal?.throwIfAborted();
+        failed++;
+        report({ date, completed: i + 1, total: days, status: "failed" });
       }
-    } catch {
-      failed++;
     }
+    return { scanned, added, failed };
   }
-  return Response.json({ scanned, added, failed });
+  if (wantsStructuredStream(request)) {
+    return structuredResponse<Awaited<ReturnType<typeof scan>>, ScanProgress>(request,
+      (options, emit) => scan(options, progress => emit({ type: "progress", progress })), "扫描中断，请重试");
+  }
+  return Response.json(await scan());
 }

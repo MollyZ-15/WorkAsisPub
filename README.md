@@ -11,8 +11,8 @@
 待办清单管不了「今年攒够 80 万」这种目标，习惯 App 又管不了今天具体要做的事。WorkAsis 把两者接在一起：
 
 - **任务书**——一个目标可以靠任务分解推进、也可以靠重复行动推进，打通在同一个工作空间里，不至于目标在一个 App、打卡在另一个 App。
-- **数据归你**——所有内容落在你自己的一个 Markdown 目录（**vault**）里，纯文本、可 git、可直接用 Obsidian 打开。除 vault 外只有一个 SQLite 索引库，删掉可自动重建。
-- **可选 AI**——接一个本地 agent 运行时（dsh）做复盘生成、鼓励语、工具调用；不配也能完整使用。
+- **数据归你**——所有内容落在你自己的一个 Markdown 目录（**vault**）里，纯文本、可 git、可直接用 Obsidian 打开。应用配置和可重建的索引库也保存在本机。
+- **可选 AI**——可启用本地 DSH SDK，向所配置且获准的模型服务发送本次必要资料；不配置也能手写、套模板和完整使用核心功能。
 
 ## 功能
 
@@ -43,15 +43,15 @@
 | 任务书 | `/work/taskbook` | 目标 / 计划 |
 | ├ 目标 | `/work/goals` | 工作目标 |
 | └ 项目 | `/work/projects` | 项目视图 |
-| 时光轴 | `/work/timeline` | 周 / 月 / 年复盘（工作域没有日记） |
+| 时光轴 | `/work/timeline` | 周 / 月 / 年复盘、绩效、报奖；统一存档、筛选和新建 |
 | 成就墙 | `/work/achievements` | 工作成就 |
 | 设置 | `/work/settings` | 与生活域同一份内容 |
 
-两个域的 AI 上下文严格隔离：工作域不读生活数据与生活规则，反之亦然。
+两个域的 AI 上下文严格隔离。日记识别出的成就可由你明确选择工作或生活归属；归属后才进入对应成就墙。绩效/报奖从选定时间和任务书目标归集工作证据，可复用历史绩效、获奖资料，生成并核验草稿后由你确认保存。
 
 ### 外部数据源（全部可选）
 
-在「设置 → 外部数据源」里配置，不配的源标记为「未配置」并跳过，不阻塞其他功能。
+在「设置 → 功能扩展」里按需配置，不配的源标记为「未配置」并跳过，不阻塞其他功能。
 
 | 数据源 | 用途 |
 | --- | --- |
@@ -64,7 +64,8 @@
 
 - AI 功能总开关**默认关闭**，在「设置 → AI」里打开。所有 AI 消费方都有降级路径（套模板、手写、直接跳过），关掉不影响其他功能。
 - 缺省后端是 **mock**：只做流式回显，不接真实模型——用来先把界面跑起来。
-- 设 `AGENT_BACKEND=dsh` 并另起 `npm run dev:dsh` 可接真实的 **dsh** 运行时（`@deepseek-ai/dsh`），以 iframe 嵌入，经认证代理与 Next 的登录态打通；`server/dsh-plugin` 提供工具调用。
+- 独立 Windows 桌面包通过本地 DSH SDK/MCP 接入 DeepSeek Flash 或 V4 Pro；按设置保存专用 API Key、完成只发送固定词的连接测试，再明确启用。正文在模型实际输出时同步展示，结构化任务只显示安全进度或正文预览，未核验草稿不可作为 AI 完稿归档。详见 [桌面 AI 说明](docs/desktop-sdk.md)。
+- 浏览器开发模式可按需启动 `AGENT_BACKEND=dsh` 和 `npm run dev:dsh`；这不是独立桌面包的运行方式。
 
 ## 技术栈
 
@@ -78,9 +79,9 @@
 
 ## Windows x64 便携包
 
-在 GitHub Actions 的 Windows portable build 任务下载通过验收的 ZIP。完整解压后双击 `WorkAsis.exe`，无需额外安装 Node、npm 或 Docker。默认数据位于 `%LOCALAPPDATA%\WorkAsisPub` 下的 `vault` 和 `data`。支持本机 Obsidian，后台同步默认关闭；不需要 Ignis、远程账户或线上服务。关闭启动器即退出本地服务。未签名程序需符合公司安全策略。详见 `desktop/windows/README-zh-CN.txt`。
+从 [Releases](https://github.com/MollyZ-15/WorkAsisPub/releases) 下载通过验收的 Windows **Electron 桌面包** ZIP，完整解压后双击 `WorkAsis.exe`。无需额外安装 Node、npm 或 Docker，不占用本地 TCP 端口、不修改系统代理。默认数据位于 `%LOCALAPPDATA%\WorkAsisPub` 下的 `vault` 和 `data`，应用与数据分离。支持本机 Obsidian，不设置数据同步、不依赖 Ignis 或远程登录。可选 AI 的模型请求需要网络及组织批准。未签名程序需符合公司安全策略。详见 `desktop/electron/README-zh-CN.txt`。
 
-在 Windows x64 构建机（Node 24、.NET 8 SDK、PowerShell 7）可使用 `pwsh desktop/windows/package.ps1` 构建 ZIP，并自动验证解压后的启动器。
+在 Windows x64 构建机（Node 24、PowerShell 7）可使用 `pwsh desktop/electron/package.ps1` 构建并验收解压后的独立桌面程序。
 
 ## 快速开始
 
@@ -122,7 +123,7 @@ AUTH_PASSWORD_HASH=     # 上面命令的输出
 
 ## 数据与 vault
 
-一切都是 Markdown。vault 是一个普通目录，可以直接用 Obsidian 打开、用 git 版本管理、放进 iCloud 或 Syncthing 文件夹做多端同步。
+vault 是本机普通 Markdown 目录，可以直接用 Obsidian 打开。本地版不配置数据同步；可手动备份 vault 与 data，注意遵守组织的数据管理规定。
 
 ```
 vault/

@@ -1,3 +1,4 @@
+import { structuredResponse, wantsStructuredStream } from "@/lib/agent/structured-response";
 import { appDbPath, vaultPath } from "@/lib/env";
 import { enqueueVaultJob, jobContentVersion, vaultJobStatus } from "@/lib/vault/background-jobs";
 import { VaultStore } from "@/lib/vault/store";
@@ -87,7 +88,12 @@ export async function POST(request: Request) {
         catch { return Response.json({ rel, job: null }); }
       }
       case "route": return Response.json(suggestDirectory(str("title"), str("content"), await sourceDirectories(store)));
-      case "repair-preview": return Response.json(await previewRepair(store, str("instruction")));
+      case "repair-preview": {
+        const instruction = str("instruction");
+        if (wantsStructuredStream(request)) return structuredResponse(request,
+          options => previewRepair(store, instruction, undefined, options), "未生成可校验的修复建议，请检查说明后重试");
+        return Response.json(await previewRepair(store, instruction));
+      }
       case "repair-apply": return Response.json(await applyRepair(store, str("id")));
       case "import":
         captured = await importSource(store, { url: str("url") });
@@ -105,9 +111,15 @@ export async function POST(request: Request) {
         const rel = str("rel");
         if (!rel.startsWith("Work/raw/") || !rel.endsWith(".md")) throw new Error("请选择原始 Markdown 资料");
         await retryExtraction(store, rel);
+        if (!background && wantsStructuredStream(request)) return structuredResponse(request,
+          options => ingest(store, rel, undefined, undefined, options), "知识整理未完成，请重试");
         return Response.json(background ? await queueIngest(rel) : await ingest(store, rel));
       }
-      case "lint": return Response.json({ report: await lintWiki(store) });
+      case "lint": {
+        if (wantsStructuredStream(request)) return structuredResponse(request,
+          async options => ({ report: await lintWiki(store, undefined, options) }), "知识巡检未完成，请重试");
+        return Response.json({ report: await lintWiki(store) });
+      }
       case "edit": {
         const rel = str("rel");
         if (!rel.startsWith("Work/raw/") || !rel.endsWith(".md")) throw new Error("网页编辑只用于原始笔记");

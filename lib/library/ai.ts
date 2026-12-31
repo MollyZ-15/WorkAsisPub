@@ -1,3 +1,4 @@
+import { collectStructured, type StructuredOptions } from "@/lib/agent/structured-consumer";
 import { getGateway, type AgentGateway } from "@/lib/agent/gateway";
 import { loadPromptTemplate, renderPrompt } from "@/lib/agent/prompts";
 import type { VaultStore } from "@/lib/vault/store";
@@ -42,18 +43,15 @@ export function parseBookMeta(raw: string): BookMeta {
 export async function completeBookMeta(
   title: string,
   store: VaultStore,
-  gateway: AgentGateway = getGateway()
+  gateway: AgentGateway = getGateway(),
+  options: StructuredOptions = {}
 ): Promise<BookMeta> {
   let raw = "";
   try {
     const template = await loadPromptTemplate(store, "library-complete");
-    for await (const chunk of gateway.chat(
-      `book-meta:${title}`,
-      renderPrompt(template, { title })
-    )) {
-      raw += chunk;
-    }
+    raw = await collectStructured(gateway, `book-meta:${title}`, renderPrompt(template, { title }), undefined, options, 50_000);
   } catch {
+    options.signal?.throwIfAborted();
     return {};
   }
   return parseBookMeta(raw);

@@ -101,3 +101,10 @@ describe("preview decorations during IME composition", () => {
     expect(after[0]).not.toBe(before[0]);
   });
 });
+
+it("writing archive preview keeps authored paragraphs and numbered lists as full structural blocks", () => {
+  const doc="第一行\n第二行\n\n3. First\n4. Second\n\n末尾";
+  const state=EditorState.create({doc,selection:{anchor:doc.length}});
+  expect(previewBlocks(state,true).map(b=>doc.slice(b.from,b.to))).toEqual(["第一行\n第二行","3. First\n4. Second"]);
+  expect(previewBlocks(state).map(b=>doc.slice(b.from,b.to))).toEqual(["第一行","第二行","3. First","4. Second"]);
+});

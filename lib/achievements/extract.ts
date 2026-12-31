@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 import { VaultStore } from "@/lib/vault/store";
 import { DailyNotes } from "@/lib/vault/daily";
 import { getGateway, type AgentGateway } from "@/lib/agent/gateway";
+import { collectStructured, type StructuredOptions } from "@/lib/agent/structured-consumer";
 import { loadPromptTemplate, renderPrompt } from "@/lib/agent/prompts";
 import { createTypedAchievement } from "./achievements";
+import type { Domain } from "@/lib/mode";
 import {
   addCandidate,
   getCandidate,
@@ -37,18 +39,6 @@ export function fingerprintFor(
   return `ai:${normalize(title)}`;
 }
 
-async function askAi(
-  gateway: AgentGateway,
-  sessionId: string,
-  prompt: string,
-): Promise<string> {
-  let out = "";
-  for await (const chunk of gateway.chat(sessionId, prompt)) {
-    out += chunk;
-  }
-  return out.trim();
-}
-
 export interface AiExtracted {
   title: string;
   note: string;
@@ -57,16 +47,16 @@ export interface AiExtracted {
 }
 
 /** 从 AI 回复中宽容解析 JSON 数组;解析失败返回 [](视为无成就)。 */
-export function parseAiExtracted(raw: string): AiExtracted[] {
+function parseAiExtractedOrThrow(raw: string): AiExtracted[] {
   const m = /\[[\s\S]*\]/.exec(raw);
-  if (m === null) return [];
+  if (m === null) throw new Error("模型未返回有效成就候选");
   let arr: unknown;
   try {
     arr = JSON.parse(m[0]);
   } catch {
-    return [];
+    throw new Error("模型未返回有效成就候选");
   }
-  if (!Array.isArray(arr)) return [];
+  if (!Array.isArray(arr)) throw new Error("模型未返回有效成就候选");
   const out: AiExtracted[] = [];
   for (const item of arr) {
     if (typeof item !== "object" || item === null) continue;
@@ -83,7 +73,12 @@ export function parseAiExtracted(raw: string): AiExtracted[] {
         : {}),
     });
   }
+  if (arr.length && !out.length) throw new Error("模型未返回有效成就候选");
   return out;
+}
+
+export function parseAiExtracted(raw: string): AiExtracted[] {
+  try { return parseAiExtractedOrThrow(raw); } catch { return []; }
 }
 
 /** AI 提取:扫指定日期的小记,值得提取的成就事件入待确认队列。 */
@@ -92,25 +87,29 @@ export async function extractFromNotes(
   appDb: string,
   date: string,
   gateway: AgentGateway = getGateway(),
+  options: StructuredOptions = {},
+  requireValid = false,
 ): Promise<AchievementCandidate[]> {
   const { notes } = await new DailyNotes(store).readDay(date);
   if (notes.trim() === "") return [];
-  const raw = await askAi(
+  const raw = await collectStructured(
     gateway,
     "ach-extract",
     renderPrompt(await loadPromptTemplate(store, "achievement-extract"), {
       date,
       notes,
-    })
+    }), undefined, options
   );
   const out: AchievementCandidate[] = [];
-  for (const p of parseAiExtracted(raw).slice(0, 3)) {
+  options.signal?.throwIfAborted();
+  const candidates = requireValid ? parseAiExtractedOrThrow(raw) : parseAiExtracted(raw);
+  for (const p of candidates.slice(0, 3)) {
     const cand = addCandidate(appDb, {
       kind: "ai",
       title: p.title,
       date,
       note: p.note,
-      // 这条提取读的是生活侧小记(Daily/),归属跟着入口走,不看正文内容。
+      // 生活侧小记的候选先进入 Life 待确认队列；用户可在上墙时明确选择归属。
       domain: "life",
       source: notes.replace(/\s+/g, " ").trim().slice(0, 120),
       ...(p.goal !== undefined ? { goal: p.goal } : {}),
@@ -144,13 +143,14 @@ export async function extractDateIfChanged(
   appDb: string,
   date: string,
   gateway: AgentGateway = getGateway(),
+  options: StructuredOptions = {},
 ): Promise<ExtractOutcome> {
   if (process.env.ACHIEVEMENT_AUTO === "off") return { kind: "off" };
   const { notes } = await new DailyNotes(store).readDay(date);
   if (notes.trim() === "") return { kind: "empty" };
   const hash = notesHash(notes);
   if (getMeta(appDb, hashKey(date)) === hash) return { kind: "unchanged" };
-  const added = await extractFromNotes(store, appDb, date, gateway);
+  const added = await extractFromNotes(store, appDb, date, gateway, options, true);
   setMeta(appDb, hashKey(date), hash);
   return { kind: "extracted", added: added.length };
 }
@@ -161,8 +161,8 @@ export async function confirmCandidate(
   appDb: string,
   id: string,
   image?: import("./image").ImageInput,
-  /** 预览时用户改过的文案;缺省用候选原文。 */
-  edits?: { title?: string; note?: string },
+  /** 预览时用户改过的文案和明确选择的归属；缺省沿用候选。 */
+  edits?: { title?: string; note?: string; targetDomain?: Domain },
 ): Promise<AchievementCandidate> {
   const cand = getCandidate(appDb, id);
   if (cand === null) throw new Error(`候选不存在: ${id}`);
@@ -170,6 +170,7 @@ export async function confirmCandidate(
   if (cand.kind === "goal") throw new Error("目标成就现在由进度自动记录");
   const title = edits?.title ?? cand.title;
   const note = edits?.note ?? cand.note;
+  const domain = edits?.targetDomain ?? cand.domain;
   const parts = [note];
   if (cand.source !== "" && cand.source !== note) {
     parts.push(`> 来源:${cand.source}`);
@@ -180,14 +181,14 @@ export async function confirmCandidate(
     date: cand.date,
     type: cand.kind,
     note,
-    // 入队时的归属原样沿用,上墙这一步不重新判定。
-    domain: cand.domain,
+    // 仅采用用户明确确认的归属，不根据来源或标题内容推断。
+    domain,
     sourceBody: parts.filter((p) => p !== "").join("\n\n"),
     ...(cand.goal !== undefined ? { goal: cand.goal } : {}),
     ...(cand.habit !== undefined ? { habit: cand.habit } : {}),
   });
-  markStatus(appDb, id, "confirmed");
-  return { ...cand, status: "confirmed" };
+  markStatus(appDb, id, "confirmed", domain);
+  return { ...cand, domain, status: "confirmed" };
 }
 
 /** 忽略:丢弃候选并记录 fingerprint,同类不再提议。 */

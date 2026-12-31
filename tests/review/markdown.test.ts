@@ -129,3 +129,18 @@ describe("review Markdown reading view", () => {
     expect(html).toContain('class="language-python"');
   });
 });
+
+it("preserves authored newlines only when writing archive rendering opts in, without rewriting Markdown structure", () => {
+  const input="一、个人贡献\n第一项 **技术** 工作\n第二项结果\n\n二、其他\n1. 一级\n   - 二级\n\n| 项 | 值 |\n| --- | --- |\n| A | B |\n\n```text\nline 1\nline 2\n```";
+  const preserved=renderToStaticMarkup(React.createElement(ReviewMarkdown,{content:input,preserveSoftBreaks:true}));
+  const {document}=parseHTML(preserved);
+  const paragraph=document.querySelector("p")!;
+  expect(paragraph.getAttribute("style")).toContain("white-space:pre-wrap");
+  expect(paragraph.textContent).toBe("一、个人贡献\n第一项 技术 工作\n第二项结果");
+  expect(document.querySelector("ol li ul li")?.textContent).toBe("二级");
+  expect(document.querySelector("table tbody td")?.textContent).toBe("A");
+  expect(document.querySelector("pre code")?.textContent).toBe("line 1\nline 2");
+  expect(render(input)).not.toContain("white-space:pre-wrap");
+  const oneLine=renderToStaticMarkup(React.createElement(ReviewMarkdown,{content:"原文本来只有一行。",preserveSoftBreaks:true}));
+  expect(parseHTML(oneLine).document.querySelector("p")?.textContent).toBe("原文本来只有一行。");
+});

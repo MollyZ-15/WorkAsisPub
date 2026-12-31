@@ -1,13 +1,14 @@
 "use client";
 
+import { readStreamEvents, type StreamActivity } from "@/lib/agent/stream-events";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { ArrowDownToLine, ArrowUpRight, BookOpen, Check, ChevronRight, Ellipsis, FileText, FolderOpen, Library, Loader2, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Sparkles, Upload, X } from "lucide-react";
 import useSWR from "swr";
 import DocumentContextMenu, { type DocumentMenuTarget } from "@/components/DocumentContextMenu";
 import ReviewMarkdown from "@/components/review/ReviewMarkdown";
 import KnowledgeTree, { type Grouping, type KnowledgeEntry } from "./knowledge/KnowledgeTree";
-import { editorUrl, openIgnis } from "@/lib/work/learning/editor";
 import { obsidianUriForVault, type ObsidianVaultName } from "@/lib/settings/obsidian-uri";
+import { editorUrl, openIgnis } from "@/lib/work/learning/editor";
 import { linkedMarkdown } from "@/lib/work/learning/markdown";
 import CollectionHeader, { collectionAction } from "@/components/ui/CollectionHeader";
 import "./knowledge/knowledge.css";
@@ -18,10 +19,17 @@ type Catalog = { files: KnowledgeEntry[]; directories: string[]; treeDirectories
 const DRAFT_KEY = "workasis-knowledge-capture-v3";
 const NARROW_LAYOUT = "(max-width: 760px)";
 
-async function api<T>(payload?: Record<string, unknown> | FormData, query = ""): Promise<T> {
+async function api<T>(payload?: Record<string, unknown> | FormData, query = "", onActivity?: (activity: StreamActivity) => void): Promise<T> {
   const response = await fetch(`/api/work/learning${query}`, payload ? {
-    method: "POST", ...(payload instanceof FormData ? { body: payload } : { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }),
+    method: "POST", ...(payload instanceof FormData ? { body: payload } : { headers: { "content-type": "application/json", ...(onActivity ? { accept: "text/event-stream" } : {}) }, body: JSON.stringify(payload) }),
   } : { cache: "no-store" });
+  if (response.headers.get("content-type")?.includes("text/event-stream")) {
+    const terminal = await readStreamEvents<T>(response, event => {
+      if (event.type === "activity") onActivity?.(event.activity);
+    });
+    if (terminal.status !== "success" || terminal.result === undefined) throw new Error(terminal.error ?? "操作未完成");
+    return terminal.result;
+  }
   const body = await response.json();
   if (!response.ok) throw new Error(body.error ?? "操作失败");
   return body;
@@ -63,6 +71,11 @@ export default function LearningWorkspace() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const busyRef = useRef(false);
+  const describeActivity = (activity: StreamActivity) => {
+    const phase = activity.phase === "connecting" || activity.phase === "queued" ? "连接 AI" :
+      activity.phase === "output" || activity.phase === "finished" ? "正在校验结果" : "AI 正在处理";
+    setBusy(`${phase}（${Math.floor(activity.elapsedMs / 1000)} 秒）`);
+  };
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [queuedJob, setQueuedJob] = useState<string | null>(null);
@@ -372,7 +385,7 @@ export default function LearningWorkspace() {
           <div className="kw-aside-section"><h3>操作</h3>
             <button className="kw-aside-action" onClick={() => void askAboutPage()}><Sparkles size={14} /><span><b>引用并提问</b><small>复制当前内容到 AI 对话</small></span></button>
             {original && <a className="kw-aside-action" href={`/api/work/learning?download=1&rel=${encodeURIComponent(original)}`}><ArrowDownToLine size={14} /><span><b>下载原件</b><small>导入时的原始文件</small></span></a>}
-            {selected.rel.startsWith("Work/raw/") && <button className="kw-aside-action" disabled={!!busy} onClick={() => void run("AI 正在整理", async () => { const result = await api<{ summary: string }>({ action: "ingest", rel: selected.rel }); setNotice(result.summary); })}><Sparkles size={14} /><span><b>让 AI 整理</b><small>把这份资料接入知识网络</small></span></button>}
+            {selected.rel.startsWith("Work/raw/") && <button className="kw-aside-action" disabled={!!busy} onClick={() => void run("AI 正在整理", async () => { const result = await api<{ summary: string }>({ action: "ingest", rel: selected.rel }, "", describeActivity); setNotice(result.summary); })}><Sparkles size={14} /><span><b>让 AI 整理</b><small>把这份资料接入知识网络</small></span></button>}
           </div>
           <div className="kw-aside-section"><h3>相关信息</h3>
             <p className="kw-aside-meta">{selected.rel.replace(/^Work\//, "")}</p>
@@ -381,12 +394,12 @@ export default function LearningWorkspace() {
         </aside>}
       </div>}
         {view === "maintenance" && <div className="kw-maintenance">
-          <section className="kw-maintenance-section"><div className="kw-section-heading"><h2>等待整理 <span className="kw-count">{pending.length}</span></h2><button className="kw-button" disabled={!!busy || !files.length} onClick={() => void run("正在巡检", async () => { const result = await api<{ report: string }>({ action: "lint" }); setReport(result.report); })}><Sparkles size={15} />检查知识库</button></div>
+          <section className="kw-maintenance-section"><div className="kw-section-heading"><h2>等待整理 <span className="kw-count">{pending.length}</span></h2><button className="kw-button" disabled={!!busy || !files.length} onClick={() => void run("正在巡检", async () => { const result = await api<{ report: string }>({ action: "lint" }, "", describeActivity); setReport(result.report); })}><Sparkles size={15} />检查知识库</button></div>
             {!pending.length ? <p className="kw-muted">当前资料都已整理，新增或修改后会在这里出现。</p> : pending.map(file => <div className="kw-pending" key={file.rel}><FileText size={17} /><button onClick={() => preview(file)}>{file.title}<small>{file.status}</small></button><button className="kw-button" disabled={!!busy} onClick={() => void run("正在安排整理", () => capture({ action: "ingest", rel: file.rel }))}>{file.status === "解析失败" ? "重试解析与整理" : "整理"}</button></div>)}
           </section>
           {!!missing.length && <section className="kw-maintenance-section"><h2>需要检查来源</h2><p className="kw-muted">以下知识页引用的资料已无法定位，可能被移动或删除。请核实依据后再修复。</p>{missing.map(file => <div className="kw-pending" key={file.rel}><FileText size={17} /><button onClick={() => preview(file)}>{file.title}<small>{file.missingSources?.length} 个来源无法定位</small></button><button className="kw-button" onClick={() => setInstruction(`请检查 ${file.rel} 的缺失来源。保留已有主张和来源记录，对无法核实的内容标注待核实，不编造替代证据。`)}>准备修复</button></div>)}</section>}
           {shownReport && <section className="kw-maintenance-section"><h2>巡检发现{shownReportDate ? `（${shownReportDate}）` : ""}</h2><p className="kw-muted">结果会保留在 wiki/log.md，处理后可在下方让 AI 修复，或重新巡检。</p><div className="kw-prose"><ReviewMarkdown content={linkedMarkdown(shownReport, files)} domain="work" /></div></section>}
-          <section className="kw-maintenance-section"><h2>把问题交给 AI，一起修好</h2><p className="kw-muted">描述需要纠正的地方，先看修改建议，再应用到知识页。</p><textarea aria-label="修复说明" placeholder="例如：交付时间的两种说法有冲突，请保留来源并补充适用范围。" maxLength={10000} value={instruction} onChange={e => setInstruction(e.target.value)} /><button className="kw-primary" disabled={!!busy || !instruction.trim()} onClick={() => void run("正在生成修复建议", async () => setRepair(await api<Repair>({ action: "repair-preview", instruction })))}><Sparkles size={15} />预览修复建议</button>
+          <section className="kw-maintenance-section"><h2>把问题交给 AI，一起修好</h2><p className="kw-muted">描述需要纠正的地方，先看修改建议，再应用到知识页。</p><textarea aria-label="修复说明" placeholder="例如：交付时间的两种说法有冲突，请保留来源并补充适用范围。" maxLength={10000} value={instruction} onChange={e => setInstruction(e.target.value)} /><button className="kw-primary" disabled={!!busy || !instruction.trim()} onClick={() => void run("正在生成修复建议", async () => setRepair(await api<Repair>({ action: "repair-preview", instruction }, "", describeActivity)))}><Sparkles size={15} />预览修复建议</button>
             {repair && <div className="kw-repair"><p>{repair.summary}</p>{repair.pages.map(p => <details key={p.rel} open><summary>{p.rel.replace("Work/wiki/", "")}</summary><div className="kw-comparison"><div><h3>修改前</h3><pre>{p.before}</pre></div><div><h3>修改后</h3><pre>{p.content}</pre></div></div></details>)}<div className="kw-actions"><button className="kw-button" disabled={!!busy} onClick={() => setRepair(null)}>放弃建议</button><button className="kw-primary" disabled={!!busy} onClick={() => void run("正在应用修复", async () => { const result = await api<{ summary: string }>({ action: "repair-apply", id: repair.id }); setNotice(result.summary); setRepair(null); })}>确认应用修改</button></div></div>}
           </section>
         </div>}

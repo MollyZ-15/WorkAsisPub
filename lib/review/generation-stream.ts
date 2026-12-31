@@ -1,3 +1,5 @@
+import { readStreamEvents, type StreamActivity } from "@/lib/agent/stream-events";
+
 /** Client-only wire reader: keeps transport failures distinct from explicit model errors. */
 export class ReviewGenerationError extends Error {
   constructor(message: string, readonly transport = false) { super(message); }
@@ -8,7 +10,23 @@ export async function consumeReviewGeneration(
   response: Response,
   onChunk: (text: string) => void,
   onPreview?: (delta: string | null) => void,
+  options: { onReplace?: (text: string, stage?: string) => void; onActivity?: (activity: StreamActivity) => void; signal?: AbortSignal } = {},
 ): Promise<{ content: string; updatedAt?: string } | undefined> {
+  if (response.headers.get("x-workasis-stream") === "1") {
+    try {
+      const terminal = await readStreamEvents<{ content: string; updatedAt?: string }>(response, event => {
+        if (event.type === "text_delta") onPreview?.(event.text);
+        if (event.type === "text_replace") options.onReplace?.(event.text, event.stage);
+        if (event.type === "activity") options.onActivity?.(event.activity);
+      }, options.signal);
+      if (terminal.status !== "success") throw new ReviewGenerationError(terminal.error ?? "生成失败");
+      if (typeof terminal.result?.content !== "string") throw interrupted();
+      return terminal.result;
+    } catch (error) {
+      if (error instanceof ReviewGenerationError) throw error;
+      throw interrupted();
+    }
+  }
   if (!response.body) throw interrupted();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

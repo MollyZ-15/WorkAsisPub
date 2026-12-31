@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const chunk of streamReviewSuggestion(store, appDb, id, content.trim(), revision, domain)) {
+        for await (const chunk of streamReviewSuggestion(store, appDb, id, content.trim(), revision, domain, undefined, { budgetMs: 5_000, signal: request.signal })) {
           controller.enqueue(encoder.encode(chunk));
         }
       } catch {

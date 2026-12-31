@@ -10,7 +10,7 @@ import { DEFAULT_DOMAIN, readDomain, type Domain } from "../mode";
  * achievement_dismissals 是「不再提议」登记:忽略与手动上墙都记入这里。
  *
  * 队列是候选归属的权威来源之一(design.md D2)：候选入队时带上 domain,
- * 上墙时原样落到 vault 条目上,中途不重新判定。
+ * 等待确认时按来源域展示；上墙可由用户明确指定最终归属，不重新猜测。
  */
 
 export type CandidateKind = "ai" | "goal";
@@ -32,7 +32,7 @@ export interface AchievementCandidate {
   fingerprint: string;
   status: CandidateStatus;
   createdAt: string;
-  /** 归属模式;入队时确定,上墙时原样沿用。缺省 life。 */
+  /** 待确认时为入队归属，确认后记录用户选定的最终归属。缺省 life。 */
   domain: Domain;
 }
 
@@ -226,13 +226,14 @@ export function getCandidate(
 export function markStatus(
   dbPath: string,
   id: string,
-  status: "confirmed" | "dismissed"
+  status: "confirmed" | "dismissed",
+  confirmedDomain?: Domain,
 ): void {
   const db = openPendingDb(dbPath);
   try {
     db.prepare(
-      "UPDATE achievement_candidates SET status = ?, resolved_at = ? WHERE id = ?"
-    ).run(status, new Date().toISOString(), id);
+      "UPDATE achievement_candidates SET status = ?, resolved_at = ?, domain = COALESCE(?, domain) WHERE id = ?"
+    ).run(status, new Date().toISOString(), status === "confirmed" ? confirmedDomain ?? null : null, id);
     if (status === "dismissed") {
       const row = db
         .prepare("SELECT fingerprint FROM achievement_candidates WHERE id = ?")

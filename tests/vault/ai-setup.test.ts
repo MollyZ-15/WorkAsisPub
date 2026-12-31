@@ -12,7 +12,7 @@ afterEach(async () => { vi.unstubAllEnvs(); await rm(root, { recursive: true, fo
 it("seeds Chinese rules and all local templates with no invocation; skips identical content", async () => {
   expect((await reconcileVaultAi(root)).ready).toBe(true);
   expect(await readFile(path.join(root, "AGENTS.md"), "utf8")).toContain("WorkAsis 数据仓库规则");
-  expect(TEMPLATE_LIBRARY.filter(i=>i.category==="system")).toHaveLength(9);
+  expect(TEMPLATE_LIBRARY.filter(i=>i.category==="system")).toHaveLength(11);
   expect(TEMPLATE_LIBRARY.filter(i=>i.category==="journal")).toHaveLength(7);
   expect(TEMPLATE_LIBRARY.filter(i=>i.category==="manual")).toHaveLength(2);
   for(const item of TEMPLATE_LIBRARY) expect(await readFile(path.join(root,item.rel),"utf8")).toBe(item.defaultText);

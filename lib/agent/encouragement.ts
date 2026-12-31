@@ -3,13 +3,14 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { VaultStore } from "@/lib/vault/store";
-import { getAiEnabled } from "@/lib/settings/ai";
 import { desktopSdkEnabled, desktopSdkConfiguration, desktopSdkFingerprint } from "./desktop-sdk";
-import { getGateway, type AgentGateway } from "@/lib/agent/gateway";
+import { getAiEnabled } from "@/lib/settings/ai";
+import { getGateway, type AgentGateway, type NativeTurnProgress } from "@/lib/agent/gateway";
 import {
   buildEncouragementContext,
   type EncouragementContext,
 } from "./encouragement-context";
+import type { StreamEvent } from "./stream-events";
 import { loadPromptTemplate, renderPrompt } from "./prompts";
 
 /**
@@ -79,17 +80,35 @@ type EncouragementRun = {
   update: PromiseWithResolvers<void>;
   finished: boolean;
   failure?: { error: unknown };
+  activity?: NativeTurnProgress;
+  activityVersion: number;
+  result?: string;
 };
 
 const running = new Map<string, EncouragementRun>();
 
-async function* readRun(run: EncouragementRun): AsyncIterable<string> {
+function notify(run: EncouragementRun) {
+  run.update.resolve();
+  run.update = Promise.withResolvers();
+}
+async function* readRunEvents(run: EncouragementRun): AsyncIterable<StreamEvent<{ text: string }>> {
   let offset = 0;
+  let activityVersion = -1;
   for (;;) {
     const updated = run.update.promise;
-    while (offset < run.chunks.length) yield run.chunks[offset++];
-    if (run.failure) throw run.failure.error;
-    if (run.finished) return;
+    if (run.activity && activityVersion !== run.activityVersion) {
+      activityVersion = run.activityVersion;
+      yield { type: "activity", activity: run.activity };
+    }
+    while (offset < run.chunks.length) yield { type: "text_delta", text: run.chunks[offset++] };
+    if (run.failure) {
+      yield { type: "terminal", status: "error", error: "今日鼓励未生成完成，已保留默认文案。" };
+      return;
+    }
+    if (run.finished) {
+      yield { type: "terminal", status: "success", result: { text: run.result ?? "" } };
+      return;
+    }
     await updated;
   }
 }
@@ -123,13 +142,13 @@ function promptVars(c: EncouragementContext, today: string): Record<string, stri
  * 同一数据指纹共享正在进行的生成，刷新页面也能收到完整流。
  * 已完成的生成命中缓存，生成失败后按指纹退避。
  */
-export async function streamDailyEncouragement(
+export async function streamDailyEncouragementEvents(
   store: VaultStore,
   indexDb: string,
   appDb: string,
   today: string,
   gateway: AgentGateway = getGateway()
-): Promise<AsyncIterable<string> | null> {
+): Promise<AsyncIterable<StreamEvent<{ text: string }>> | null> {
   if (!aiEncouragementActive(appDb)) return null;
 
   const context = await buildEncouragementContext(store, indexDb, today);
@@ -139,33 +158,47 @@ export async function streamDailyEncouragement(
   const fp = createHash("sha256").update(JSON.stringify([store.rootPath, today, prompt, desktopSdkEnabled() ? desktopSdkFingerprint() : null])).digest("hex");
   const runKey = JSON.stringify([appDb, fp]);
   const active = running.get(runKey);
-  if (active) return readRun(active);
+  if (active) return readRunEvents(active);
 
   if (getMeta(appDb, "cache") === fp) {
     const cached = getMeta(appDb, "text");
     if (cached === null) return null;
-    return (async function* () {
-      yield cached;
+    return (async function* (): AsyncGenerator<StreamEvent<{ text: string }>> {
+      yield { type: "text_delta", text: cached };
+      yield { type: "terminal", status: "success", result: { text: cached } };
     })();
   }
   if (attemptedRecently(appDb, fp)) return null;
   setMeta(appDb, "attempt", fp);
   setMeta(appDb, "attemptAt", new Date().toISOString());
 
-  const run: EncouragementRun = { chunks: [], update: Promise.withResolvers(), finished: false };
+  const run: EncouragementRun = { chunks: [], update: Promise.withResolvers(), finished: false, activityVersion: 0 };
   running.set(runKey, run);
   void (async () => {
     try {
       // Reuse same-day revisions within this vault, without carrying yesterday’s conversation.
-      for await (const chunk of gateway.chat(`encouragement:${today}`, prompt)) {
+      for await (const chunk of gateway.chat(`encouragement:${today}`, prompt, "life", undefined, {
+        streamMode: "text",
+        onProgress(activity) { run.activity = activity; run.activityVersion++; notify(run); },
+      })) {
         run.chunks.push(chunk);
-        run.update.resolve();
-        run.update = Promise.withResolvers();
+        notify(run);
       }
       const text = run.chunks.join("").trim();
       if (text === "") return;
-      setMeta(appDb, "text", text);
-      setMeta(appDb, "cache", fp);
+      run.result = text;
+      // The latest fingerprint wins. Older concurrent requests may finish but
+      // must not overwrite the cache belonging to a newer data/date snapshot.
+      const db = openMetaDb(appDb);
+      try {
+        db.transaction(() => {
+          const attempt = db.prepare("SELECT value FROM encouragement_meta WHERE key='attempt'").get() as { value: string } | undefined;
+          if (attempt?.value !== fp) return;
+          const set = db.prepare("INSERT INTO encouragement_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+          set.run("text", text);
+          set.run("cache", fp);
+        })();
+      } finally { db.close(); }
     } catch (error) {
       run.failure = { error };
     } finally {
@@ -174,7 +207,21 @@ export async function streamDailyEncouragement(
       running.delete(runKey);
     }
   })();
-  return readRun(run);
+  return readRunEvents(run);
+}
+
+/** Legacy direct text consumers keep their API; failures still throw and are not cached. */
+export async function streamDailyEncouragement(
+  store: VaultStore, indexDb: string, appDb: string, today: string, gateway: AgentGateway = getGateway()
+): Promise<AsyncIterable<string> | null> {
+  const events = await streamDailyEncouragementEvents(store, indexDb, appDb, today, gateway);
+  if (!events) return null;
+  return (async function* () {
+    for await (const event of events) {
+      if (event.type === "text_delta") yield event.text;
+      if (event.type === "terminal" && event.status !== "success") throw new Error(event.error);
+    }
+  })();
 }
 
 export async function maybeDailyEncouragement(

@@ -370,15 +370,15 @@ describe("GET /api/encouragement 流式", () => {
       yield "状态很好";
     });
     try {
-      const first = await encouragementGET();
+      const first = await encouragementGET(new Request("http://localhost/api/encouragement"));
       const reader = first.body!.getReader();
       expect(new TextDecoder().decode((await reader.read()).value)).toBe("今天");
-      const refreshed = await encouragementGET();
+      const refreshed = await encouragementGET(new Request("http://localhost/api/encouragement"));
       await reader.cancel(); // The first page may navigate away while the model is still running.
       release.resolve();
       expect(await refreshed.text()).toBe("今天状态很好");
       expect(chat).toHaveBeenCalledTimes(1);
-      expect(chat).toHaveBeenCalledWith(expect.stringMatching(/^encouragement:\d{4}-\d{2}-\d{2}$/), expect.stringMatching(/用日常口吻写鼓励，日期为 \d{4}-\d{2}-\d{2}。/));
+      expect(chat).toHaveBeenCalledWith(expect.stringMatching(/^encouragement:\d{4}-\d{2}-\d{2}$/), expect.stringMatching(/用日常口吻写鼓励，日期为 \d{4}-\d{2}-\d{2}。/), "life", undefined, expect.objectContaining({ streamMode: "text", onProgress: expect.any(Function) }));
     } finally {
       release.resolve();
       chat.mockRestore();
@@ -386,7 +386,7 @@ describe("GET /api/encouragement 流式", () => {
   });
 
   it("AI 关闭/未激活 → 空流", async () => {
-    const res = await encouragementGET();
+    const res = await encouragementGET(new Request("http://localhost/api/encouragement"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/plain");
     expect(await res.text()).toBe("");
@@ -400,9 +400,9 @@ describe("GET /api/encouragement 流式", () => {
       yield "打卡";
     });
     try {
-      const first = await encouragementGET();
+      const first = await encouragementGET(new Request("http://localhost/api/encouragement"));
       expect(await first.text()).toBe("坚持打卡");
-      const second = await encouragementGET();
+      const second = await encouragementGET(new Request("http://localhost/api/encouragement"));
       expect(await second.text()).toBe("坚持打卡");
       expect(chat).toHaveBeenCalledTimes(1); // 第二次读缓存,不再生成
     } finally {
@@ -436,4 +436,63 @@ it("late edits to yesterday's diary regenerate without injecting earlier encoura
   expect(requests).toHaveLength(2);
   await maybeDailyEncouragement(store(), indexDb(), appDb(), "2026-09-10", gateway);
   expect(sessions[2]).toBe("encouragement:2026-09-10");
+});
+
+it("typed SSE shares a safe reasoning stage and real incremental text before one terminal", async () => {
+  setAiEnabled(appDb(), true);
+  await seedActivity();
+  const { readStreamEvents } = await import("@/lib/agent/stream-events");
+  const req = () => new Request("http://test/api/encouragement", { headers: { "x-workasis-stream": "1" } });
+  const observed = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const chat = vi.spyOn(getGateway(), "chat").mockImplementation(async function* (_id, _prompt, domain, signal, options) {
+    expect(domain).toBe("life");
+    expect(signal).toBeUndefined(); // shared run is not owned by a page
+    options?.onProgress?.({ phase: "running", event: "reasoning-delta", elapsedMs: 150_000, observedTextChars: 0, observedReasoningEvents: 120, observedToolEvents: 0 });
+    yield "今天";
+    await release.promise;
+    yield "做得不错";
+  });
+  try {
+    const first = await encouragementGET(req());
+    const events: string[] = [];
+    const result = readStreamEvents<{ text: string }>(first, event => {
+      events.push(event.type);
+      if (event.type === "text_delta") observed.resolve();
+    });
+    await observed.promise;
+    expect(events).toContain("activity");
+    expect(events).not.toContain("terminal");
+    const second = await encouragementGET(req());
+    release.resolve();
+    expect((await result).result?.text).toBe("今天做得不错");
+    expect((await readStreamEvents<{ text: string }>(second, () => {})).result?.text).toBe("今天做得不错");
+    expect(chat).toHaveBeenCalledTimes(1);
+    const cached = await encouragementGET(req());
+    expect((await readStreamEvents<{ text: string }>(cached, () => {})).result?.text).toBe("今天做得不错");
+    expect(chat).toHaveBeenCalledTimes(1);
+  } finally { release.resolve(); chat.mockRestore(); }
+});
+
+it("typed SSE reports partial provider failure, then never returns the partial text as cached success", async () => {
+  setAiEnabled(appDb(), true);
+  await seedActivity();
+  const { readStreamEvents } = await import("@/lib/agent/stream-events");
+  const req = () => new Request("http://test/api/encouragement", { headers: { "x-workasis-stream": "1" } });
+  const chat = vi.spyOn(getGateway(), "chat").mockImplementation(async function* () {
+    yield "不完整";
+    throw new Error("provider raw error");
+  });
+  try {
+    const events: string[] = [];
+    const result = await readStreamEvents<{ text: string }>(await encouragementGET(req()), e => events.push(e.type));
+    expect(events).toContain("text_delta");
+    expect(result.status).toBe("error");
+    expect(result.error).not.toContain("provider raw error");
+    const next: string[] = [];
+    const backoff = await readStreamEvents<{ text: string }>(await encouragementGET(req()), e => next.push(e.type));
+    expect(backoff.status).toBe("success");
+    expect(backoff.result?.text).toBe("");
+    expect(next).not.toContain("text_delta");
+    expect(chat).toHaveBeenCalledTimes(1);
+  } finally { chat.mockRestore(); }
 });

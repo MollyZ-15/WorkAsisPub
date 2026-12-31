@@ -103,6 +103,24 @@ describe("extractDateIfChanged", () => {
     expect(out).toEqual({ kind: "extracted", added: 1 });
   });
 
+  it.each(["not json", "[{}]", "[broken]"])("invalid candidate payload is retryable: %s", async reply => {
+    const toggle = process.env.ACHIEVEMENT_AUTO;
+    process.env.ACHIEVEMENT_AUTO = "off";
+    await new DailyNotes(store()).appendNote(TODAY, "合成测试小记");
+    await new Promise(resolve => setTimeout(resolve, 20));
+    process.env.ACHIEVEMENT_AUTO = toggle;
+    const gateway = countingGateway(reply);
+    for (let i = 0; i < 2; i++) {
+      await expect(extractDateIfChanged(store(), appDb(), TODAY, gateway)).rejects.toThrow("模型未返回有效成就候选");
+    }
+    expect(gateway.calls).toBe(2);
+    expect(listPending(appDb(), "all")).toHaveLength(0);
+    const empty = countingGateway("[]");
+    expect(await extractDateIfChanged(store(), appDb(), TODAY, empty)).toEqual({kind:"extracted",added:0});
+    expect(await extractDateIfChanged(store(), appDb(), TODAY, empty)).toEqual({kind:"unchanged"});
+    expect(empty.calls).toBe(1);
+  });
+
   it("ACHIEVEMENT_AUTO=off:有小记也跳过", async () => {
     process.env.ACHIEVEMENT_AUTO = "off";
     await new DailyNotes(store()).appendNote(TODAY, "跑完 5 公里");

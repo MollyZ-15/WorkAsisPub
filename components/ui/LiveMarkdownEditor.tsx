@@ -23,10 +23,11 @@ export type LiveMarkdownEditorProps = {
   editorRef?: Ref<LiveMarkdownEditorHandle>;
   diaryDate?: string;
   reviewId?: string;
+  preserveSoftBreaks?: boolean;
 };
 
 /** Full-document parsing preserves block boundaries and reference definitions. */
-export function previewBlocks(state: EditorState) {
+export function previewBlocks(state: EditorState, preserveSoftBreaks = false) {
   const source = state.doc.toString();
   const tree = parseKnowledgeMarkdown(source);
   const definitions = tree.children.filter((node) => node.type === "definition")
@@ -38,12 +39,12 @@ export function previewBlocks(state: EditorState) {
     const to = node.position.end.offset!;
     let ranges = [{ from, to }];
     // Single-line list items are independent; nested/continued lists stay whole.
-    if (node.type === "list" && node.children.every((item) => item.position?.start.line === item.position?.end.line)) {
+    if (!preserveSoftBreaks && node.type === "list" && node.children.every((item) => item.position?.start.line === item.position?.end.line)) {
       ranges = node.children.map((item) => ({ from: item.position!.start.offset!, to: item.position!.end.offset! }));
     }
     // Soft-wrapped paragraphs can preview previous lines, but never split an
     // inline construct spanning lines (links, emphasis, code, hard breaks).
-    if (node.type === "paragraph" && node.children.every((child) =>
+    if (!preserveSoftBreaks && node.type === "paragraph" && node.children.every((child) =>
       child.type === "text" || (child.type !== "break" && child.position?.start.line === child.position?.end.line))) {
       const lines = [];
       for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) {
@@ -71,9 +72,9 @@ export function previewBlocks(state: EditorState) {
 const widgetRoots = new WeakMap<HTMLElement, Root>();
 
 class MarkdownWidget extends WidgetType {
-  constructor(readonly content: string, readonly diaryDate?: string, readonly reviewId?: string) { super(); }
+  constructor(readonly content: string, readonly diaryDate?: string, readonly reviewId?: string, readonly preserveSoftBreaks = false) { super(); }
   eq(other: MarkdownWidget) {
-    return this.content === other.content && this.diaryDate === other.diaryDate && this.reviewId === other.reviewId;
+    return this.content === other.content && this.diaryDate === other.diaryDate && this.reviewId === other.reviewId && this.preserveSoftBreaks === other.preserveSoftBreaks;
   }
   toDOM(view: EditorView) {
     const dom = document.createElement("div");
@@ -88,7 +89,7 @@ class MarkdownWidget extends WidgetType {
     dom.addEventListener("click", reveal);
     const root = createRoot(dom);
     widgetRoots.set(dom, root);
-    root.render(createElement(ReviewMarkdown, { content: this.content, diaryDate: this.diaryDate, reviewId: this.reviewId }));
+    root.render(createElement(ReviewMarkdown, { content: this.content, diaryDate: this.diaryDate, reviewId: this.reviewId, preserveSoftBreaks: this.preserveSoftBreaks }));
     return dom;
   }
   ignoreEvent() { return true; }
@@ -103,9 +104,9 @@ class MarkdownWidget extends WidgetType {
 const refresh = StateEffect.define<null>();
 const external = StateEffect.define<null>();
 
-export function createPreviewField(context: () => { diaryDate?: string; reviewId?: string }) {
-  const build = (state: EditorState) => Decoration.set(previewBlocks(state).map((block) =>
-    Decoration.replace({ block: true, widget: new MarkdownWidget(block.content, context().diaryDate, context().reviewId) })
+export function createPreviewField(context: () => { diaryDate?: string; reviewId?: string; preserveSoftBreaks?: boolean }) {
+  const build = (state: EditorState) => Decoration.set(previewBlocks(state, context().preserveSoftBreaks).map((block) =>
+    Decoration.replace({ block: true, widget: new MarkdownWidget(block.content, context().diaryDate, context().reviewId, context().preserveSoftBreaks) })
       .range(block.from, block.to)));
   return StateField.define<DecorationSet>({
     create: build,
@@ -136,7 +137,7 @@ export default function LiveMarkdownEditor(props: LiveMarkdownEditorProps) {
   useEffect(() => { latest.current = props; });
 
   useEffect(() => {
-    const previews = createPreviewField(() => ({ diaryDate: latest.current.diaryDate, reviewId: latest.current.reviewId }));
+    const previews = createPreviewField(() => ({ diaryDate: latest.current.diaryDate, reviewId: latest.current.reviewId, preserveSoftBreaks: latest.current.preserveSoftBreaks }));
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -178,7 +179,7 @@ export default function LiveMarkdownEditor(props: LiveMarkdownEditorProps) {
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
-  }, [props.diaryDate, props.reviewId]);
+  }, [props.diaryDate, props.reviewId, props.preserveSoftBreaks]);
 
   useEffect(() => {
     const view = viewRef.current;
