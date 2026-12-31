@@ -45,8 +45,8 @@ export function saveGoalSetup(store: VaultStore, setup: GoalSetupOptions & { inp
     if (setup.habit?.create) throw new TaskbookConflictError("Inline habit creation replay contract is not available");
     if (setup.habit && (!setup.habit.name?.trim() || !["reject", "replace"].includes(setup.habit.conflict))) throw new TaskbookDataError("Invalid habit association");
     if (setup.body !== undefined && (typeof setup.body !== "string" || typeof setup.expectedBody !== "string")) throw new TaskbookDataError("Notes require body and expectedBody");
-    const existing = setup.editing ? (await listGoals(store, domain)).goals.find(goal => goal.year === setup.input.year && goal.title === setup.input.title) : undefined;
-    const rel = existing?.rel ?? goalRel(setup.input.year, setup.input.title);
+    const existing = (await listGoals(store, domain)).goals.find(goal => goal.year === setup.input.year && goal.title === setup.input.title);
+    const rel = existing?.rel ?? goalRel(setup.input.year, setup.input.title, domain);
     const payloadHash = createHash("sha256").update(JSON.stringify(setup, (_key, value) => record(value)
       ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)).digest("hex");
     const receiptRel = `${taskbookSetupRoot(domain)}/${setup.operationId}.json`;

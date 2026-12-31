@@ -65,7 +65,7 @@ describe("review media", () => {
   it("lists all raster attachment sources, preferring dated images in the review period", async () => {
     const files = ["Habits/2026/09/2026-09-10-run.png", "Diary/old.jpeg", "Diary/2025-01-01.png", "Reviews/2026/old.webp", "other.AVIF", "other.bmp", "other.heic", "other.heif", "other.gif"];
     for (const rel of files) await seed(`Personal/Attachments/${rel}`);
-    for (const rel of ["bad.svg", "bad.html", "note.md", "bad]]|injection.png"]) await seed(`Personal/Attachments/${rel}`);
+    for (const rel of ["bad.svg", "bad.html", "note.md", "bad]]injection.png", "bad#injection.png"]) await seed(`Personal/Attachments/${rel}`);
     await seed("elsewhere/outside.png");
     const before = await readdir(root, { recursive: true });
     const response = await get();

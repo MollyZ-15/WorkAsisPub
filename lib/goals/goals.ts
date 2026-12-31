@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createEntityId, isEntityId } from "../identity";
 import { parseFrontmatter, serializeFrontmatter } from "../vault/frontmatter";
 import { VaultStore } from "../vault/store";
@@ -96,11 +97,21 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** title 用于文件名：去掉路径分隔符；结果为空抛错。 */
-export function goalRel(year: number, title: string, domain: Domain = "life"): string {
+/** Preserve ordinary paths; Windows-reserved punctuation/device names use a
+ * readable, deterministic portable filename. The original title stays in YAML. */
+function legacyGoalRel(year: number, title: string, domain: Domain): string {
   const safe = title.replace(/[\\/]/g, "").trim();
   if (safe === "") throw new Error(`非法的目标名: ${title}`);
   return `${goalsRoot(domain)}/${year}/${safe}.md`;
+}
+export function goalRel(year: number, title: string, domain: Domain = "life"): string {
+  const legacy = legacyGoalRel(year, title, domain);
+  const stem = title.replace(/[\\/]/g, "").trim();
+  const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i;
+  if (!/[:*?"<>|\x00-\x1f\x7f]/.test(stem) && !reserved.test(stem)) return legacy;
+  const readable = stem.replace(/[:*?"<>|\x00-\x1f\x7f]/g, "_").replace(/[. ]+$/g, "") || "goal";
+  const hash = createHash("sha256").update(stem).digest("hex").slice(0, 16);
+  return `${goalsRoot(domain)}/${year}/goal-${readable}-${hash}.md`;
 }
 
 /** Destructive operations must reject, not normalize, their identifiers. */
@@ -416,8 +427,12 @@ export async function upsertGoal(
   options: { create?: boolean; mustExist?: boolean; operation?: { id: string; payloadHash: string }; body?: string; expectedBody?: string } = {},
   domain: Domain = "life"
 ): Promise<string> {
-  const existingGoal = options.mustExist ? (await listGoals(store, domain)).goals.find(item => item.year === goal.year && item.title === goal.title) : undefined;
-  const rel = existingGoal?.rel ?? goalRel(goal.year, goal.title, domain);
+  const canonical = goalRel(goal.year, goal.title, domain);
+  // Existing Unix vaults may contain legacy non-portable names. Never move or
+  // duplicate those files implicitly; preserve their established identity.
+  const portableAlias = canonical !== legacyGoalRel(goal.year, goal.title, domain);
+  const existingGoal = options.mustExist || portableAlias ? (await listGoals(store, domain)).goals.find(item => item.year === goal.year && item.title === goal.title) : undefined;
+  const rel = existingGoal?.rel ?? canonical;
   const validateSource = async (): Promise<undefined> => {
     const raw = await store.readTextIfExists(rel);
     if (raw === null) return;
@@ -545,6 +560,7 @@ export async function upsertGoal(
       d.taskbook_goal_id = quantityGoalId ?? createEntityId("g");
       d.title = goal.title;
     }
+    if (!exists && portableAlias) d.title = goal.title;
     if (quantityGoalId && d.taskbook_goal_id === undefined) d.taskbook_goal_id = quantityGoalId;
     if (d.taskbook_goal_id === undefined && d.achievement_goal_id === undefined) d.achievement_goal_id = createEntityId("g");
     if (d.taskbook_policy !== undefined) {

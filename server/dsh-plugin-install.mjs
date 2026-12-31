@@ -81,7 +81,9 @@ export function ensureWorkasisPlugin({ profileDir, pluginDir, profileName = "web
   if (supportsDshBundles) {
     const manifest = JSON.parse(readFileSync(pkgPath, "utf8"));
     const bundles = manifest.dsh.profile.bundles;
-    const migrated = patch.replace(INSERT_ENTRY, "");
+    // Git checkouts and editors can use CRLF. Remove only the exact generated
+    // block in either newline form; leave user-customized registrations intact.
+    const migrated = patch.replace(INSERT_ENTRY.replace(/\n/g, "\r\n"), "").replace(INSERT_ENTRY, "");
     const hasPatchEntries = migrated.split("\n").some((line) => {
       const text = line.trim();
       return text !== "" && !text.startsWith("#");

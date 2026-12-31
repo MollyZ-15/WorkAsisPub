@@ -217,6 +217,26 @@ metric:
     expect(goalRel(2026, "a/b")).toBe("Personal/Goals/2026/ab.md");
   });
 
+  it.each(["event:visit", "quantity:new", "A|B", "CON", "NUL.txt"])("portable goal title %s survives read and write", async (title) => {
+    const input = { ...BASE, title };
+    const rel = await createGoal(store, input);
+    expect(rel).toBe(goalRel(input.year, title));
+    const basename = path.posix.basename(rel);
+    expect(basename).not.toMatch(/[:*?"<>|]/);
+    expect(basename).not.toMatch(/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i);
+    expect(await readGoal(store, rel)).toMatchObject({ title });
+    await upsertGoal(store, { ...input, status: "archived" });
+    expect(await readGoal(store, rel)).toMatchObject({ title, status: "archived" });
+    await expect(createGoal(store, input)).rejects.toThrow(/already exists/i);
+    expect((await listGoals(store)).goals).toHaveLength(1);
+  });
+  it("keeps separate identities for titles that sanitize to the same spelling", async () => {
+    const a = await createGoal(store, { ...BASE, title: "a:b" });
+    const b = await createGoal(store, { ...BASE, title: "a?b" });
+    expect(a).not.toBe(b);
+    expect((await listGoals(store)).goals.map(g => g.title).sort()).toEqual(["a:b", "a?b"]);
+  });
+
   describe("sources 贡献来源", () => {
     it("parseGoal 读取合法 sources 列表", () => {
       const rel = goalRel(2026, "旅行");

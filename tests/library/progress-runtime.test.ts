@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { VaultStore } from "@/lib/vault/store";
 import { FactConflictError } from "@/lib/vault/records";
@@ -8,7 +9,7 @@ vi.mock("@/lib/env", () => ({ vaultPath: () => "/tmp/library-runtime-test", tryA
 afterEach(() => vi.resetAllMocks());
 it("runs without credentials", async () => {
   await libraryProgressTick();
-  expect(vi.mocked(reconcileLibraryProgress).mock.calls[0][0].rootPath).toBe("/tmp/library-runtime-test");
+  expect(vi.mocked(reconcileLibraryProgress).mock.calls[0][0].rootPath).toBe(path.resolve("/tmp/library-runtime-test"));
 });
 it("does not report a saved book as failed when reconciliation fails", async () => {
   vi.mocked(reconcileLibraryProgress).mockRejectedValue(new Error("source changed"));

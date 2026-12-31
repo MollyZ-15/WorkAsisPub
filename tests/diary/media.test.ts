@@ -63,7 +63,8 @@ describe("diary media upload", () => {
       expect(Buffer.from(await served.arrayBuffer())).toEqual(png);
     }
     for (const rel of sources) expect(await readFile(path.join(root, rel), "utf8")).toBe("original content\n");
-    expect((await readdir(root, { recursive: true })).sort()).toEqual([...before, ...items.map((item) => item.path)].sort());
+    const portable = (rel: string) => rel.split(path.sep).join("/");
+    expect((await readdir(root, { recursive: true })).map(portable).sort()).toEqual([...before.map(portable), ...items.map((item) => item.path)].sort());
   });
 
   it.each(["2024-02-29", "2027-01-01"])("archives %s by year/month without creating a note", async (diaryDate) => {

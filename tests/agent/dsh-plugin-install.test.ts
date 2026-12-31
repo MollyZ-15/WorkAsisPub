@@ -77,10 +77,10 @@ describe("ensureWorkasisPlugin", () => {
     else expect(patch).not.toContain("workasis-tools");
   });
 
-  it.skipIf(!supportsDshBundles)("migrates the generated patch and keeps a comments-only overlay valid", () => {
+  it.skipIf(!supportsDshBundles).each(["\n", "\r\n"])("migrates generated patches regardless of newline %j", (newline) => {
     const patchPath = join(env.profileDir, "cordis.patch.yml");
     const legacyPatch = readFileSync(new URL("../../server/dsh-plugin/cordis.patch.yml", import.meta.url), "utf8");
-    writeFileSync(patchPath, `# existing comment\n${legacyPatch}`);
+    writeFileSync(patchPath, `# existing comment\n${legacyPatch.replace(/\r?\n/g, newline)}`);
     ensureWorkasisPlugin({ ...env, runPnpm() {} });
     expect(readFileSync(patchPath, "utf8")).toBe("# existing comment\n[]\n");
     const manifest = JSON.parse(readFileSync(join(env.profileDir, "package.json"), "utf8"));

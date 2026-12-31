@@ -37,7 +37,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs();
   await server.close();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 async function local(command: Parameters<typeof mutateTaskbook>[1]["command"], sourceWrite = false) {
   const snap = await readTaskbook(store);
